@@ -1,0 +1,2491 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#00BFA5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Xanh SM 3D">
+  <link rel="manifest" href="manifest.json">
+  <title>Xanh SM Driver 3D — Mô Phỏng Lái Xe Điện Thực Tế</title>
+  <style>
+    :root {
+      --xanh: #00BFA5;
+      --xanh-dark: #00897B;
+      --xanh-glow: rgba(0, 191, 165, 0.35);
+      --bg-glass: rgba(15, 23, 42, 0.78);
+      --bg-light-glass: rgba(255, 255, 255, 0.94);
+      --text-dark: #0f172a;
+      --text-muted: #64748b;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: none;
+      color: #f8fafc;
+    }
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* LOADING SCREEN */
+    #loadingScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: linear-gradient(160deg, #004d40 0%, #00897B 45%, #00BFA5 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.4s ease;
+    }
+    #loadingScreen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .brand-logo {
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #fff;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.25);
+      margin-bottom: 6px;
+    }
+    .brand-sub {
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255,255,255,0.9);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+    .start-btn {
+      background: #fff;
+      color: var(--xanh-dark);
+      border: none;
+      border-radius: 99px;
+      padding: 15px 38px;
+      font-size: 16px;
+      font-weight: 800;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+      cursor: pointer;
+      transition: transform 0.12s;
+    }
+    .start-btn:active { transform: scale(0.95); }
+    .loading-note {
+      margin-top: 16px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.85);
+      max-width: 300px;
+      line-height: 1.45;
+    }
+
+    /* HUD LAYER */
+    #hudLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: calc(10px + var(--safe-top)) 10px calc(10px + var(--safe-bottom)) 10px;
+    }
+    .pointer-auto { pointer-events: auto; }
+
+    /* TOP BAR - XANH SM DRIVER APP */
+    .top-bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .driver-pill {
+      background: var(--bg-light-glass);
+      color: var(--text-dark);
+      border-radius: 16px;
+      padding: 8px 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 155px;
+      backdrop-filter: blur(10px);
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .online-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #e0f2f1;
+      color: var(--xanh-dark);
+      border: none;
+      border-radius: 99px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .online-toggle.offline {
+      background: #f1f5f9;
+      color: #64748b;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--xanh);
+      box-shadow: 0 0 0 0 rgba(0, 191, 165, 0.7);
+      animation: pulse 1.5s infinite;
+    }
+    .online-toggle.offline .pulse-dot {
+      background: #94a3b8;
+      animation: none;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(0,191,165,0.7); }
+      70% { box-shadow: 0 0 0 7px rgba(0,191,165,0); }
+      100% { box-shadow: 0 0 0 0 rgba(0,191,165,0); }
+    }
+    .money-val {
+      font-size: 17px;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.3px;
+    }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .star-badge { color: #d97706; }
+
+    /* TOP RIGHT: QUICK ACTIONS + MINIMAP */
+    .top-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .action-btns {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: none;
+      background: var(--bg-light-glass);
+      color: var(--text-dark);
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+    .minimap-box {
+      width: 108px;
+      height: 108px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2.5px solid #fff;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+      background: #1e293b;
+      position: relative;
+    }
+    #minimapCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* GPS NAV BANNER */
+    #gpsBanner {
+      position: fixed;
+      top: calc(96px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: linear-gradient(135deg, #00796B, #00BFA5);
+      color: #fff;
+      border-radius: 14px;
+      padding: 8px 14px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      max-width: min(340px, 90vw);
+      pointer-events: auto;
+    }
+    #gpsBanner.show { display: flex; }
+    .gps-arrow {
+      font-size: 22px;
+      font-weight: 900;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .gps-info { min-width: 0; }
+    .gps-dist { font-size: 15px; font-weight: 900; line-height: 1.1; }
+    .gps-addr {
+      font-size: 11px;
+      opacity: 0.95;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+    }
+
+    /* ACTION PROMPT (PICKUP / DROPOFF / CHARGE) */
+    #tripActionWrap {
+      position: fixed;
+      bottom: calc(155px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: none;
+      pointer-events: auto;
+    }
+    #tripActionWrap.show { display: block; }
+    .trip-action-btn {
+      background: linear-gradient(135deg, #00BFA5, #00897B);
+      color: #fff;
+      border: 2px solid #fff;
+      border-radius: 99px;
+      padding: 12px 26px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      box-shadow: 0 8px 24px rgba(0,191,165,0.5);
+      cursor: pointer;
+      animation: bounceSoft 1.2s infinite;
+    }
+    @keyframes bounceSoft {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    /* CHARGING OVERLAY */
+    #chargingHud {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 18;
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid var(--xanh);
+      border-radius: 20px;
+      padding: 16px 22px;
+      text-align: center;
+      display: none;
+      min-width: 230px;
+      box-shadow: 0 12px 35px rgba(0,191,165,0.35);
+      pointer-events: auto;
+    }
+    #chargingHud.show { display: block; }
+    .charge-pct { font-size: 32px; font-weight: 900; color: var(--xanh); }
+    .charge-bar-bg {
+      width: 100%; height: 10px; background: #1e293b; border-radius: 99px; overflow: hidden; margin: 8px 0;
+    }
+    .charge-bar-fill {
+      height: 100%; background: linear-gradient(90deg, #00BFA5, #69f0ae); width: 50%; transition: width 0.15s;
+    }
+
+    /* TOAST NOTIFICATION */
+    #toastBox {
+      position: fixed;
+      top: calc(150px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+      pointer-events: none;
+    }
+    .toast {
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      border-left: 4px solid var(--xanh);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+      animation: fadeToast 0.25s ease;
+    }
+    .toast.err { border-left-color: var(--danger); }
+    .toast.warn { border-left-color: var(--warn); }
+    @keyframes fadeToast {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* BOTTOM CONTROLS & VINFAST DIGITAL CLUSTER */
+    .bottom-hud {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+
+    /* LEFT: STEERING WHEEL OR ARROWS */
+    .steer-zone {
+      width: 132px;
+      height: 132px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    #wheelWrap {
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.35);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    #wheelSvg {
+      width: 118px;
+      height: 118px;
+      transition: transform 0.04s linear;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+    }
+    #arrowBtnsWrap {
+      display: none;
+      gap: 10px;
+      align-items: center;
+    }
+    .ctrl-arrow-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      border: 2px solid rgba(255,255,255,0.45);
+      background: rgba(15, 23, 42, 0.55);
+      color: #fff;
+      font-size: 24px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ctrl-arrow-btn.active {
+      background: var(--xanh);
+      border-color: #fff;
+    }
+
+    /* CENTER: VINFAST DIGITAL TAPLO */
+    .cluster {
+      background: rgba(9, 14, 26, 0.88);
+      border: 1.5px solid rgba(0, 191, 165, 0.45);
+      border-radius: 18px;
+      padding: 8px 14px;
+      min-width: 132px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .cluster-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+    .blinker { color: #334155; transition: color 0.1s; }
+    .blinker.on { color: #22c55e; text-shadow: 0 0 8px #22c55e; }
+    .gear-row {
+      display: flex;
+      gap: 5px;
+      font-size: 10px;
+      color: #475569;
+    }
+    .gear-row span.active {
+      color: var(--xanh);
+      font-weight: 900;
+    }
+    .speed-num {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    .speed-unit {
+      font-size: 10px;
+      color: #94a3b8;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .bat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 800;
+      margin-bottom: 3px;
+    }
+    .bat-bar {
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bat-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--xanh);
+      transition: width 0.2s, background 0.2s;
+    }
+
+    /* RIGHT: PEDALS + HORN/LIGHTS */
+    .pedal-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .aux-row {
+      display: flex;
+      gap: 8px;
+    }
+    .aux-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.4);
+      background: rgba(15, 23, 42, 0.65);
+      color: #fff;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .aux-btn.active {
+      background: var(--warn);
+      border-color: #fff;
+      color: #0f172a;
+    }
+    .pedals-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+    .pedal-brake {
+      width: 58px;
+      height: 64px;
+      border-radius: 14px;
+      border: 2px solid rgba(255,255,255,0.5);
+      background: linear-gradient(180deg, rgba(239,68,68,0.85), rgba(153,27,27,0.92));
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+    }
+    .pedal-gas {
+      width: 56px;
+      height: 92px;
+      border-radius: 14px;
+      border: 2px solid rgba(255,255,255,0.6);
+      background: linear-gradient(180deg, rgba(0,191,165,0.9), rgba(0,105,92,0.95));
+      color: #fff;
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px rgba(0,191,165,0.4);
+    }
+    .pedal-brake.pressed, .pedal-gas.pressed {
+      transform: scale(0.93) translateY(3px);
+      filter: brightness(1.2);
+    }
+
+    /* BOTTOM SHEET RIDE OFFER (XANH SM DRIVER APP) */
+    #rideOfferSheet {
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + var(--safe-bottom));
+      transform: translate(-50%, 130%);
+      width: min(380px, 94vw);
+      z-index: 30;
+      background: #fff;
+      color: var(--text-dark);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.45);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: auto;
+    }
+    #rideOfferSheet.show {
+      transform: translate(-50%, 0);
+    }
+    .offer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .service-tag {
+      background: #e0f2f1;
+      color: var(--xanh-dark);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .offer-timer-bar {
+      width: 100%;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .offer-timer-fill {
+      height: 100%;
+      background: var(--xanh);
+      width: 100%;
+      transition: width 0.1s linear;
+    }
+    .offer-fare {
+      font-size: 24px;
+      font-weight: 900;
+      color: #0f172a;
+      margin-bottom: 2px;
+    }
+    .offer-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .route-list {
+      background: #f8fafc;
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border: 1px solid #e2e8f0;
+    }
+    .route-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .dot-pick { width: 10px; height: 10px; border-radius: 50%; background: var(--xanh); flex-shrink: 0; }
+    .dot-drop { width: 10px; height: 10px; border-radius: 3px; background: var(--danger); flex-shrink: 0; }
+    .offer-actions {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 10px;
+    }
+    .btn-skip {
+      background: #f1f5f9;
+      color: #475569;
+      border: none;
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-accept {
+      background: linear-gradient(135deg, #00BFA5, #00897B);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,191,165,0.4);
+    }
+
+    /* MODAL (SHOP & SETTINGS) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 23, 0.7);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: auto;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      background: #fff;
+      color: var(--text-dark);
+      width: min(400px, 95vw);
+      max-height: 85vh;
+      overflow-y: auto;
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .modal-title { font-size: 18px; font-weight: 900; }
+    .close-btn {
+      width: 32px; height: 32px; border-radius: 50%; border: none;
+      background: #f1f5f9; font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    .veh-card {
+      border: 2px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .veh-card.active {
+      border-color: var(--xanh);
+      background: #f0fdfa;
+    }
+    .veh-name { font-size: 15px; font-weight: 900; color: #0f172a; }
+    .veh-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .veh-btn {
+      background: var(--xanh);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .veh-btn.owned { background: #0f172a; }
+    .veh-btn.equipped { background: #cbd5e1; color: #475569; }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .seg-btn {
+      background: #e0f2f1;
+      color: var(--xanh-dark);
+      border: none;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    @media (max-width: 420px) {
+      .cluster { min-width: 114px; padding: 6px 10px; }
+      .speed-num { font-size: 26px; }
+      .steer-zone { width: 114px; height: 114px; }
+      #wheelWrap { width: 110px; height: 110px; }
+      #wheelSvg { width: 102px; height: 102px; }
+      .minimap-box { width: 92px; height: 92px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- LOADING / START SCREEN -->
+  <div id="loadingScreen">
+    <div class="brand-logo">XANH SM 3D</div>
+    <div class="brand-sub">Mô Phỏng Tài Xế Xe Điện Việt Nam</div>
+    <button id="startBtn" class="start-btn" disabled>Đang tải bản đồ 3D...</button>
+    <div class="loading-note">
+      Hỗ trợ cảm ứng đa điểm (iPhone/Android) & Bàn phím PC (W/A/S/D, Space phanh, H còi, C đổi góc nhìn).
+    </div>
+  </div>
+
+  <!-- MAIN HUD -->
+  <div id="hudLayer">
+    <div class="top-bar">
+      <div class="driver-pill pointer-auto">
+        <div class="status-row">
+          <button id="onlineBtn" class="online-toggle">
+            <span class="pulse-dot"></span>
+            <span id="onlineTxt">Đang trực tuyến</span>
+          </button>
+          <span class="star-badge">⭐ <span id="ratingVal">5.00</span></span>
+        </div>
+        <div class="money-val" id="moneyVal">0 đ</div>
+        <div class="meta-row">
+          <span id="vehBadge">Xanh SM Bike</span>
+          <span>•</span>
+          <span><span id="tripsVal">0</span> cuốc</span>
+        </div>
+      </div>
+
+      <div class="top-right pointer-auto">
+        <div class="action-btns">
+          <button class="icon-btn" id="shopBtn" title="Cửa hàng xe">🚗</button>
+          <button class="icon-btn" id="timeBtn" title="Ngày / Hoàng hôn / Đêm">☀️</button>
+          <button class="icon-btn" id="camBtn" title="Đổi góc camera">🎥</button>
+          <button class="icon-btn" id="soundBtn" title="Âm thanh">🔊</button>
+          <button class="icon-btn" id="settingsBtn" title="Cài đặt">⚙️</button>
+        </div>
+        <div class="minimap-box">
+          <canvas id="minimapCanvas" width="160" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM CONTROLS -->
+    <div class="bottom-hud">
+      <!-- STEERING -->
+      <div class="steer-zone pointer-auto">
+        <div id="wheelWrap">
+          <svg id="wheelSvg" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#1e293b" stroke-width="14"/>
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#00BFA5" stroke-width="3" stroke-dasharray="18 296" stroke-dashoffset="9"/>
+            <path d="M16 60 L44 60 M76 60 L104 60 M60 76 L60 105" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+            <circle cx="60" cy="60" r="18" fill="#0f172a" stroke="#00BFA5" stroke-width="2.5"/>
+            <text x="60" y="65" text-anchor="middle" fill="#00BFA5" font-size="14" font-weight="900">V</text>
+          </svg>
+        </div>
+        <div id="arrowBtnsWrap">
+          <button class="ctrl-arrow-btn" id="btnLeft">◀</button>
+          <button class="ctrl-arrow-btn" id="btnRight">▶</button>
+        </div>
+      </div>
+
+      <!-- VINFAST DIGITAL CLUSTER -->
+      <div class="cluster">
+        <div class="cluster-top">
+          <span class="blinker" id="blinkL">◀</span>
+          <div class="gear-row">
+            <span id="gP" class="active">P</span>
+            <span id="gR">R</span>
+            <span id="gN">N</span>
+            <span id="gD">D</span>
+          </div>
+          <span class="blinker" id="blinkR">▶</span>
+        </div>
+        <div class="speed-num" id="speedVal">0</div>
+        <div class="speed-unit">km/h</div>
+        <div class="bat-row">
+          <span id="batPct">⚡ 100%</span>
+          <span id="batKm">180 km</span>
+        </div>
+        <div class="bat-bar"><div class="bat-fill" id="batFill"></div></div>
+      </div>
+
+      <!-- PEDALS + HORN/LIGHTS -->
+      <div class="pedal-zone pointer-auto">
+        <div class="aux-row">
+          <button class="aux-btn" id="lightBtn" title="Đèn pha (L)">💡</button>
+          <button class="aux-btn" id="hornBtn" title="Còi xe (H)">📯</button>
+        </div>
+        <div class="pedals-row">
+          <button class="pedal-brake" id="brakePedal">
+            <span style="font-size:15px;">🛑</span>
+            <span>PHANH/LÙI</span>
+          </button>
+          <button class="pedal-gas" id="gasPedal">
+            <span style="font-size:18px;">⚡</span>
+            <span>GA</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPS BANNER -->
+  <div id="gpsBanner">
+    <div class="gps-arrow" id="gpsArrow">⬆️</div>
+    <div class="gps-info">
+      <div class="gps-dist" id="gpsDist">240 m</div>
+      <div class="gps-addr" id="gpsAddr">Đón khách: Vincom Bà Triệu</div>
+    </div>
+  </div>
+
+  <!-- TRIP ACTION BUTTON -->
+  <div id="tripActionWrap">
+    <button id="tripActionBtn" class="trip-action-btn">ĐÃ ĐÓN KHÁCH</button>
+  </div>
+
+  <!-- V-GREEN CHARGING HUD -->
+  <div id="chargingHud">
+    <div style="font-size:12px; font-weight:800; color:#94a3b8; letter-spacing:1px;">TRẠM SẠC NHANH V-GREEN</div>
+    <div class="charge-pct" id="chargePctTxt">64%</div>
+    <div class="charge-bar-bg"><div class="charge-bar-fill" id="chargeBarFill"></div></div>
+    <div style="font-size:11px; color:#cbd5e1;">Công suất: <b style="color:#00BFA5;">60 kW DC</b> • Phí: 3.850đ/kWh</div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastBox"></div>
+
+  <!-- RIDE OFFER BOTTOM SHEET -->
+  <div id="rideOfferSheet">
+    <div class="offer-head">
+      <span class="service-tag" id="offerService">Xanh SM Bike</span>
+      <span style="font-size:12px; font-weight:800; color:#ef4444;" id="offerCountdown">15s</span>
+    </div>
+    <div class="offer-timer-bar"><div class="offer-timer-fill" id="offerTimerFill"></div></div>
+    <div class="offer-fare" id="offerFare">42.000đ</div>
+    <div class="offer-sub" id="offerSub">Tiền mặt • Quãng đường 1.8 km</div>
+    <div class="route-list">
+      <div class="route-item"><span class="dot-pick"></span><span id="offerPick">Vincom Bà Triệu</span></div>
+      <div class="route-item"><span class="dot-drop"></span><span id="offerDrop">Hồ Hoàn Kiếm</span></div>
+    </div>
+    <div class="offer-actions">
+      <button class="btn-skip" id="skipOfferBtn">Bỏ qua</button>
+      <button class="btn-accept" id="acceptOfferBtn">NHẬN CUỐC</button>
+    </div>
+  </div>
+
+  <!-- GARAGE / SHOP MODAL -->
+  <div class="modal-backdrop" id="shopModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">🚗 Đội Xe Điện Xanh SM</div>
+        <button class="close-btn" id="closeShopBtn">✕</button>
+      </div>
+      <div id="shopList"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">⚙️ Cài Đặt Tài Xế</div>
+        <button class="close-btn" id="closeSettingsBtn">✕</button>
+      </div>
+      <div class="setting-row">
+        <span>Kiểu lái trên điện thoại</span>
+        <button class="seg-btn" id="toggleControlBtn">Vô-lăng xoay</button>
+      </div>
+      <div class="setting-row">
+        <span>Âm thanh Web Audio</span>
+        <button class="seg-btn" id="toggleSoundSettingBtn">Đang bật</button>
+      </div>
+      <div class="setting-row">
+        <span>Đặt lại tiến trình game</span>
+        <button class="seg-btn" id="resetSaveBtn" style="background:#fee2e2; color:#dc2626;">Xóa lưu</button>
+      </div>
+      <div style="margin-top:12px; font-size:12px; color:#64748b; line-height:1.5;">
+        <b>Mẹo chơi:</b> Lái vào các trạm phát sáng xanh lá <b>V-GREEN</b> trên bản đồ để sạc pin. Dừng trước vạch khi đèn đỏ để giữ 5.00 sao!
+      </div>
+    </div>
+  </div>
+
+  <!-- THREE.JS CDN WITH FALLBACK -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="loadFallbackThree()"></script>
+  <script>
+    function loadFallbackThree() {
+      var s = document.createElement('script');
+      s.src = 'https://unpkg.com/three@0.128.0/build/three.min.js';
+      s.onload = function() { if (window.initXanhSMGame) window.initXanhSMGame(); };
+      document.head.appendChild(s);
+    }
+  </script>
+
+  <script>
+  (function() {
+    'use strict';
+
+    /* ==================== 1. SAVE DATA & CONFIG ==================== */
+    const SAVE_KEY = 'xanh_sm_3d_v1';
+    const VEHICLES = [
+      {
+        id: 'bike',
+        name: 'Xanh SM Bike',
+        model: 'VinFast Feliz S',
+        price: 0,
+        maxSpeed: 58,
+        accel: 24,
+        brake: 38,
+        turnSpeed: 2.5,
+        rangeKm: 198,
+        fareMult: 1.0,
+        desc: 'Xe máy điện linh hoạt • Tối đa 58 km/h • Quãng đường 198 km'
+      },
+      {
+        id: 'taxi',
+        name: 'Xanh SM Taxi',
+        model: 'VinFast VF 5 Plus',
+        price: 350000,
+        maxSpeed: 88,
+        accel: 28,
+        brake: 45,
+        turnSpeed: 2.1,
+        rangeKm: 326,
+        fareMult: 1.85,
+        desc: 'Ô tô điện 5 chỗ chuẩn taxi • Tối đa 88 km/h • Cước x1.85'
+      },
+      {
+        id: 'luxury',
+        name: 'Xanh SM Luxury',
+        model: 'VinFast VF 8 Eco',
+        price: 950000,
+        maxSpeed: 118,
+        accel: 36,
+        brake: 52,
+        turnSpeed: 1.95,
+        rangeKm: 420,
+        fareMult: 3.1,
+        desc: 'SUV điện hạng sang VIP • Tối đa 118 km/h • Cước x3.1'
+      }
+    ];
+
+    const LANDMARKS = [
+      { name: 'Vincom Bà Triệu', x: -120, z: -120 },
+      { name: 'Hồ Hoàn Kiếm', x: 0, z: -120 },
+      { name: 'Nhà Hát Lớn', x: 120, z: -120 },
+      { name: 'Ga Hà Nội', x: -120, z: 0 },
+      { name: 'Quảng Trường Xanh', x: 0, z: 0 },
+      { name: 'Landmark 81', x: 120, z: 0 },
+      { name: 'Chợ Bến Thành', x: -120, z: 120 },
+      { name: 'Công Viên Thống Nhất', x: 0, z: 120 },
+      { name: 'Aeon Mall Long Biên', x: 120, z: 120 },
+      { name: 'Phố Đi Bộ Nguyễn Huệ', x: -60, z: -60 },
+      { name: 'Royal City', x: 60, z: -60 },
+      { name: 'Times City', x: -60, z: 60 },
+      { name: 'Lotte Center', x: 60, z: 60 }
+    ];
+
+    const CHARGERS = [
+      { name: 'Trạm V-GREEN Trung Tâm', x: -30, z: -30 },
+      { name: 'Trạm V-GREEN Đông Bắc', x: 90, z: -90 },
+      { name: 'Trạm V-GREEN Tây Nam', x: -90, z: 90 }
+    ];
+
+    let state = {
+      money: 50000,
+      rating: 5.0,
+      trips: 0,
+      unlocked: ['bike'],
+      currentVeh: 'bike',
+      soundOn: true,
+      controlMode: 'wheel', // 'wheel' | 'arrows'
+      timeMode: 0 // 0: Day, 1: Sunset, 2: Night
+    };
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = Object.assign(state, parsed);
+          if (!Array.isArray(state.unlocked) || !state.unlocked.includes('bike')) state.unlocked = ['bike'];
+        }
+      } catch (e) {}
+    }
+    function saveGame() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function fmtVND(n) {
+      return Math.round(n).toLocaleString('vi-VN') + 'đ';
+    }
+
+    /* ==================== 2. WEB AUDIO API SOUND MANAGER ==================== */
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.motorOsc = null;
+        this.motorGain = null;
+        this.chargeTick = 0;
+        this.hornNodes = null;
+      }
+      unlock() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.ctx && !this.motorOsc) {
+          this.motorOsc = this.ctx.createOscillator();
+          this.motorGain = this.ctx.createGain();
+          this.motorOsc.type = 'sine';
+          this.motorOsc.frequency.value = 90;
+          this.motorGain.gain.value = 0;
+          this.motorOsc.connect(this.motorGain);
+          this.motorGain.connect(this.ctx.destination);
+          this.motorOsc.start();
+        }
+      }
+      updateMotor(speedKmh) {
+        if (!this.ctx || !this.motorOsc || !this.motorGain) return;
+        if (!state.soundOn || speedKmh < 1.5) {
+          this.motorGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+          return;
+        }
+        const freq = 95 + speedKmh * 3.8;
+        const vol = Math.min(0.055, 0.012 + (speedKmh / 120) * 0.04);
+        this.motorOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.05);
+        this.motorGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.06);
+      }
+      playOfferChime() {
+        if (!state.soundOn || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        const notes = [880, 1174.66, 1567.98];
+        notes.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, t + i * 0.11);
+          g.gain.setValueAtTime(0.001, t + i * 0.11);
+          g.gain.linearRampToValueAtTime(0.18, t + i * 0.11 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.11 + 0.25);
+          osc.connect(g); g.connect(this.ctx.destination);
+          osc.start(t + i * 0.11);
+          osc.stop(t + i * 0.11 + 0.26);
+        });
+      }
+      playCashChime() {
+        if (!state.soundOn || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, t + i * 0.07);
+          g.gain.setValueAtTime(0.14, t + i * 0.07);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.3);
+          osc.connect(g); g.connect(this.ctx.destination);
+          osc.start(t + i * 0.07);
+          osc.stop(t + i * 0.07 + 0.32);
+        });
+      }
+      playHorn(on) {
+        if (!state.soundOn || !this.ctx) return;
+        if (on && !this.hornNodes) {
+          const t = this.ctx.currentTime;
+          const o1 = this.ctx.createOscillator();
+          const o2 = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          o1.type = 'sawtooth'; o1.frequency.value = 415;
+          o2.type = 'square';   o2.frequency.value = 523;
+          filter.type = 'lowpass'; filter.frequency.value = 1400;
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.13, t + 0.03);
+          o1.connect(filter); o2.connect(filter);
+          filter.connect(g); g.connect(this.ctx.destination);
+          o1.start(); o2.start();
+          this.hornNodes = { o1, o2, g };
+        } else if (!on && this.hornNodes) {
+          const t = this.ctx.currentTime;
+          this.hornNodes.g.gain.setTargetAtTime(0.001, t, 0.03);
+          const n = this.hornNodes;
+          setTimeout(() => { try { n.o1.stop(); n.o2.stop(); } catch (e) {} }, 90);
+          this.hornNodes = null;
+        }
+      }
+      playCrash() {
+        if (!state.soundOn || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        // Low thud
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(135, t);
+        osc.frequency.exponentialRampToValueAtTime(32, t + 0.25);
+        g.gain.setValueAtTime(0.32, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(t); osc.stop(t + 0.3);
+
+        // Filtered white noise burst
+        const bufSize = this.ctx.sampleRate * 0.2;
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass'; filt.frequency.value = 700;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.24, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        noise.connect(filt); filt.connect(ng); ng.connect(this.ctx.destination);
+        noise.start(t);
+      }
+      playChargePulse(pct) {
+        if (!state.soundOn || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        const base = 320 + pct * 4.5;
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.linearRampToValueAtTime(base + 120, t + 0.18);
+        g.gain.setValueAtTime(0.06, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(t); osc.stop(t + 0.22);
+      }
+      playChargeFull() {
+        if (!state.soundOn || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1318.5, t);
+        g.gain.setValueAtTime(0.16, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(t); osc.stop(t + 0.46);
+      }
+    }
+    const sound = new SoundManager();
+
+    /* ==================== 3. PROCEDURAL CANVAS TEXTURES ==================== */
+    function makeRoadTexture(isHorizontal) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2d343e';
+      ctx.fillRect(0, 0, 256, 256);
+      // Asphalt grain
+      for (let i = 0; i < 1600; i++) {
+        const v = 35 + Math.floor(Math.random() * 25);
+        ctx.fillStyle = `rgb(${v},${v+3},${v+8})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      ctx.save();
+      if (isHorizontal) {
+        ctx.translate(128, 128);
+        ctx.rotate(Math.PI / 2);
+        ctx.translate(-128, -128);
+      }
+      // Side solid white lines
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(10, 0, 5, 256);
+      ctx.fillRect(241, 0, 5, 256);
+      // Center dashed yellow line (Vietnamese street style)
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(125, 16, 6, 92);
+      ctx.fillRect(125, 144, 6, 92);
+      ctx.restore();
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeIntersectionTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2b313b';
+      ctx.fillRect(0, 0, 256, 256);
+      // Zebra crossings on all 4 edges
+      ctx.fillStyle = '#f1f5f9';
+      for (let i = 20; i < 236; i += 24) {
+        ctx.fillRect(i, 6, 12, 28);
+        ctx.fillRect(i, 222, 12, 28);
+        ctx.fillRect(6, i, 28, 12);
+        ctx.fillRect(222, i, 28, 12);
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeBuildingTexture(baseColor, shopName, isNight) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 256, 512);
+      // Windows grid
+      for (let y = 24; y < 400; y += 44) {
+        for (let x = 20; x < 236; x += 48) {
+          const lit = isNight ? Math.random() > 0.3 : Math.random() > 0.7;
+          ctx.fillStyle = lit ? '#fef08a' : '#1e293b';
+          ctx.fillRect(x, y, 30, 26);
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, 30, 26);
+        }
+      }
+      // Ground floor storefront sign
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 420, 256, 92);
+      ctx.fillStyle = '#00BFA5';
+      ctx.fillRect(10, 428, 236, 36);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(shopName, 128, 453);
+      // Shop glass door
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(88, 470, 80, 42);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeTextTexture(text, bg, fg, w, h, fontSize) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.fillStyle = fg;
+      ctx.font = `900 ${fontSize}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2);
+      return new THREE.CanvasTexture(c);
+    }
+
+    /* ==================== 4. MAIN 3D ENGINE ==================== */
+    let scene, camera, renderer, hemiLight, dirLight;
+    let playerGroup, playerMesh, navArrow3D;
+    let headlightL, headlightR, brakeLightMat, blinkLMat, blinkRMat;
+    let pickupBeacon, dropoffBeacon;
+    let buildingColliders = [];
+    let trafficLights = [];
+    let npcCars = [];
+    let streetLampMats = [];
+
+    const GRID_LINES = [-120, -60, 0, 60, 120];
+    const ROAD_W = 16;
+    const MAP_LIMIT = 148;
+
+    const phys = {
+      x: 0, z: 18,
+      yaw: Math.PI, // Facing -Z initially
+      speed: 0,     // m/s
+      steerAngle: 0,
+      battery: 100,
+      lightsOn: false,
+      charging: false,
+      hitCooldown: 0
+    };
+
+    const input = {
+      gas: false,
+      brake: false,
+      left: false,
+      right: false,
+      wheelSteer: 0, // -1 to 1
+      horn: false
+    };
+
+    let camMode = 0; // 0: 3rd person, 1: 1st person, 2: Top down
+    let isOnline = true;
+    let activeOffer = null;
+    let offerTimer = 0;
+    let offerCooldown = 3.5;
+    let activeTrip = null; // { phase: 'pickup'|'dropoff', pick, drop, fare, distKm }
+
+    function getCurVeh() {
+      return VEHICLES.find(v => v.id === state.currentVeh) || VEHICLES[0];
+    }
+
+    function showToast(msg, type) {
+      const box = document.getElementById('toastBox');
+      const el = document.createElement('div');
+      el.className = 'toast' + (type ? ' ' + type : '');
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.remove(); }, 2800);
+    }
+
+    /* ==================== 5. BUILD 3D VEHICLES ==================== */
+    function buildVehicleModel(vehId) {
+      const g = new THREE.Group();
+      const xanhMat = new THREE.MeshLambertMaterial({ color: 0x00BFA5 });
+      const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+      const chromeMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+
+      brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+      blinkLMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+      blinkRMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+
+      const plateTex = makeTextTexture('30K-888.88', '#facc15', '#0f172a', 128, 48, 22);
+      const plateMat = new THREE.MeshBasicMaterial({ map: plateTex });
+      const decalTex = makeTextTexture('XANH SM', '#00BFA5', '#ffffff', 256, 64, 38);
+      const decalMat = new THREE.MeshBasicMaterial({ map: decalTex });
+
+      if (vehId === 'bike') {
+        // Scooter body (VinFast Feliz S)
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.65, 1.85), xanhMat);
+        body.position.set(0, 0.58, 0);
+        g.add(body);
+
+        // Front shield
+        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.35), xanhMat);
+        shield.position.set(0, 0.92, 0.72);
+        shield.rotation.x = -0.18;
+        g.add(shield);
+
+        // Handlebar
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 8), darkMat);
+        bar.rotation.z = Math.PI / 2;
+        bar.position.set(0, 1.32, 0.65);
+        g.add(bar);
+
+        // Seat
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.95), darkMat);
+        seat.position.set(0, 0.95, -0.25);
+        g.add(seat);
+
+        // Driver (Xanh SM uniform + helmet)
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.38), xanhMat);
+        torso.position.set(0, 1.4, -0.15);
+        g.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), xanhMat);
+        head.position.set(0, 1.94, -0.12);
+        g.add(head);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.12), glassMat);
+        visor.position.set(0, 1.94, 0.08);
+        g.add(visor);
+
+        // Wheels
+        const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 12);
+        wGeo.rotateZ(Math.PI / 2);
+        const wf = new THREE.Mesh(wGeo, wheelMat); wf.position.set(0, 0.32, 0.7); g.add(wf);
+        const wr = new THREE.Mesh(wGeo, wheelMat); wr.position.set(0, 0.32, -0.7); g.add(wr);
+
+        // Headlight & Taillight & Plate
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), headMat);
+        hl.position.set(0, 1.05, 0.9); g.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), brakeLightMat);
+        tl.position.set(0, 0.82, -0.94); g.add(tl);
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), plateMat);
+        pl.position.set(0, 0.56, -0.94); pl.rotation.y = Math.PI; g.add(pl);
+      } else {
+        // Car (VF 5 Taxi or VF 8 Luxury)
+        const isLux = vehId === 'luxury';
+        const W = isLux ? 2.15 : 1.9;
+        const L = isLux ? 4.65 : 4.05;
+        const bodyMat = isLux ? new THREE.MeshLambertMaterial({ color: 0x00695C }) : xanhMat;
+
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(W, 0.72, L), bodyMat);
+        chassis.position.set(0, 0.65, 0);
+        g.add(chassis);
+
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.68, L * 0.56), bodyMat);
+        cabin.position.set(0, 1.32, -0.18);
+        g.add(cabin);
+
+        // Windshield & Rear window
+        const wfGlass = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 0.58), glassMat);
+        wfGlass.position.set(0, 1.32, -0.18 + L * 0.28 + 0.01);
+        g.add(wfGlass);
+        const wrGlass = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 0.55), glassMat);
+        wrGlass.position.set(0, 1.32, -0.18 - L * 0.28 - 0.01);
+        wrGlass.rotation.y = Math.PI;
+        g.add(wrGlass);
+
+        // Side decals "XANH SM"
+        const dL = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), decalMat);
+        dL.position.set(W / 2 + 0.01, 0.72, 0); dL.rotation.y = Math.PI / 2; g.add(dL);
+        const dR = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), decalMat);
+        dR.position.set(-W / 2 - 0.01, 0.72, 0); dR.rotation.y = -Math.PI / 2; g.add(dR);
+
+        // Taxi Roof Light (for Taxi)
+        if (!isLux) {
+          const roofTex = makeTextTexture('XANH SM', '#ffffff', '#00897B', 128, 48, 24);
+          const roofSign = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.28), new THREE.MeshBasicMaterial({ map: roofTex }));
+          roofSign.position.set(0, 1.76, -0.05);
+          g.add(roofSign);
+        } else {
+          // Luxury chrome trim
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.08, L * 0.92), chromeMat);
+          trim.position.set(0, 0.35, 0);
+          g.add(trim);
+        }
+
+        // Wheels (4)
+        const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12);
+        wGeo.rotateZ(Math.PI / 2);
+        [[-W/2, L*0.32], [W/2, L*0.32], [-W/2, -L*0.32], [W/2, -L*0.32]].forEach(([wx, wz]) => {
+          const wh = new THREE.Mesh(wGeo, wheelMat);
+          wh.position.set(wx, 0.38, wz);
+          g.add(wh);
+        });
+
+        // Headlights
+        const hl1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), headMat);
+        hl1.position.set(-W*0.32, 0.74, L/2 + 0.01); g.add(hl1);
+        const hl2 = hl1.clone(); hl2.position.x = W*0.32; g.add(hl2);
+
+        // Brake lights
+        const bl1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), brakeLightMat);
+        bl1.position.set(-W*0.32, 0.76, -L/2 - 0.01); g.add(bl1);
+        const bl2 = bl1.clone(); bl2.position.x = W*0.32; g.add(bl2);
+
+        // Turn signals
+        const tL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.09), blinkLMat);
+        tL.position.set(W*0.44, 0.76, -L/2 - 0.01); g.add(tL);
+        const tR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.09), blinkRMat);
+        tR.position.set(-W*0.44, 0.76, -L/2 - 0.01); g.add(tR);
+
+        // Yellow Vietnamese License Plate (front & back)
+        const plB = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.24), plateMat);
+        plB.position.set(0, 0.48, -L/2 - 0.02); plB.rotation.y = Math.PI; g.add(plB);
+        const plF = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.24), plateMat);
+        plF.position.set(0, 0.48, L/2 + 0.02); g.add(plF);
+      }
+
+      // Headlight beam cones (visible at night/when lights on)
+      const beamGeo = new THREE.ConeGeometry(3.2, 16, 12, 1, true);
+      beamGeo.rotateX(-Math.PI / 2);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xfef9c3, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false
+      });
+      headlightL = new THREE.Mesh(beamGeo, beamMat);
+      headlightL.position.set(0, 0.7, 9);
+      headlightL.visible = phys.lightsOn;
+      g.add(headlightL);
+
+      return g;
+    }
+
+    function swapPlayerVehicle() {
+      if (playerMesh) playerGroup.remove(playerMesh);
+      playerMesh = buildVehicleModel(state.currentVeh);
+      playerGroup.add(playerMesh);
+      document.getElementById('vehBadge').textContent = getCurVeh().name;
+    }
+
+    /* ==================== 6. BUILD 3D VIETNAMESE CITY ==================== */
+    function buildCity() {
+      // Base ground
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(420, 420),
+        new THREE.MeshLambertMaterial({ color: 0x3b4d3b })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.08;
+      scene.add(ground);
+
+      // Roads (Vertical & Horizontal)
+      const roadTexV = makeRoadTexture(false);
+      roadTexV.repeat.set(1, 18);
+      const roadTexH = makeRoadTexture(true);
+      roadTexH.repeat.set(18, 1);
+      const interTex = makeIntersectionTexture();
+
+      const roadMatV = new THREE.MeshLambertMaterial({ map: roadTexV });
+      const roadMatH = new THREE.MeshLambertMaterial({ map: roadTexH });
+      const interMat = new THREE.MeshLambertMaterial({ map: interTex });
+      const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+      GRID_LINES.forEach(pos => {
+        const rv = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, 300), roadMatV);
+        rv.rotation.x = -Math.PI / 2;
+        rv.position.set(pos, 0.01, 0);
+        scene.add(rv);
+
+        const rh = new THREE.Mesh(new THREE.PlaneGeometry(300, ROAD_W), roadMatH);
+        rh.rotation.x = -Math.PI / 2;
+        rh.position.set(0, 0.02, pos);
+        scene.add(rh);
+      });
+
+      // Intersections + Traffic Lights
+      GRID_LINES.forEach(gx => {
+        GRID_LINES.forEach(gz => {
+          const inter = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 0.5, ROAD_W + 0.5), interMat);
+          inter.rotation.x = -Math.PI / 2;
+          inter.position.set(gx, 0.03, gz);
+          scene.add(inter);
+
+          // Add working traffic lights at inner intersections
+          if (Math.abs(gx) <= 60 && Math.abs(gz) <= 60) {
+            const pole = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.14, 0.16, 6, 6),
+              new THREE.MeshLambertMaterial({ color: 0x334155 })
+            );
+            pole.position.set(gx + ROAD_W / 2 + 1.2, 3, gz + ROAD_W / 2 + 1.2);
+            scene.add(pole);
+
+            const box = new THREE.Mesh(
+              new THREE.BoxGeometry(0.8, 2.0, 0.8),
+              new THREE.MeshLambertMaterial({ color: 0x0f172a })
+            );
+            box.position.set(gx + ROAD_W / 2 + 1.2, 5.4, gz + ROAD_W / 2 + 1.2);
+            scene.add(box);
+
+            const bulbMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), bulbMat);
+            bulb.position.set(gx + ROAD_W / 2 + 1.2, 5.4, gz + ROAD_W / 2 + 1.2);
+            scene.add(bulb);
+
+            trafficLights.push({
+              x: gx, z: gz,
+              bulbMat,
+              phaseOffset: ((gx + gz) / 60) * 5,
+              state: 'green' // green for Z, red for X
+            });
+          }
+        });
+      });
+
+      // City Blocks: Sidewalks, Buildings, Trees, Streetlights
+      const shops = ['CÀ PHÊ PHỐ', 'SIÊU THỊ WIN', 'VINCOM PLAZA', 'PHỞ HÀ NỘI', 'NGÂN HÀNG', 'NHÀ THUỐC', 'TRÀ SỮA', 'KHÁCH SẠN'];
+      const bColors = ['#e2e8f0', '#cbd5e1', '#fef3c7', '#dbeafe', '#e0e7ff', '#fce7f3', '#d1fae5'];
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const leafMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      const lampPoleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+      for (let ix = 0; ix < GRID_LINES.length - 1; ix++) {
+        for (let iz = 0; iz < GRID_LINES.length - 1; iz++) {
+          const cx = (GRID_LINES[ix] + GRID_LINES[ix + 1]) / 2;
+          const cz = (GRID_LINES[iz] + GRID_LINES[iz + 1]) / 2;
+          const blockSize = 60 - ROAD_W - 2; // 42
+
+          // Raised sidewalk slab
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(blockSize, 0.25, blockSize), sidewalkMat);
+          sw.position.set(cx, 0.12, cz);
+          scene.add(sw);
+
+          // Check if this block hosts a V-GREEN Charging Station
+          const charger = CHARGERS.find(ch => Math.abs(ch.x - cx) < 10 && Math.abs(ch.z - cz) < 10);
+          if (charger) {
+            buildChargingStation(charger.x, charger.z);
+            continue;
+          }
+
+          // Place 2 buildings + trees inside each block
+          const h1 = 12 + Math.random() * 20;
+          const bTex1 = makeBuildingTexture(bColors[(ix + iz) % bColors.length], shops[(ix * 3 + iz) % shops.length], false);
+          const b1 = new THREE.Mesh(
+            new THREE.BoxGeometry(16, h1, 14),
+            new THREE.MeshLambertMaterial({ map: bTex1 })
+          );
+          b1.position.set(cx - 8, h1 / 2 + 0.2, cz - 8);
+          scene.add(b1);
+          buildingColliders.push({ minX: cx - 16.5, maxX: cx + 0.5, minZ: cz - 15.5, maxZ: cz - 0.5 });
+
+          const h2 = 10 + Math.random() * 24;
+          const bTex2 = makeBuildingTexture(bColors[(ix * 2 + iz + 1) % bColors.length], shops[(ix + iz * 2 + 2) % shops.length], false);
+          const b2 = new THREE.Mesh(
+            new THREE.BoxGeometry(15, h2, 16),
+            new THREE.MeshLambertMaterial({ map: bTex2 })
+          );
+          b2.position.set(cx + 8, h2 / 2 + 0.2, cz + 7);
+          scene.add(b2);
+          buildingColliders.push({ minX: cx + 0, maxX: cx + 16, minZ: cz - 1.5, maxZ: cz + 15.5 });
+
+          // Trees at corners
+          [[-16, 14], [16, -14]].forEach(([ox, oz]) => {
+            const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3, 6), trunkMat);
+            tr.position.set(cx + ox, 1.7, cz + oz);
+            scene.add(tr);
+            const lf = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.5, 7), leafMat);
+            lf.position.set(cx + ox, 4.8, cz + oz);
+            scene.add(lf);
+          });
+
+          // Streetlamp
+          const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7, 6), lampPoleMat);
+          lp.position.set(cx - 19, 3.6, cz - 19);
+          scene.add(lp);
+          const lm = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+          streetLampMats.push(lm);
+          const lb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 6), lm);
+          lb.position.set(cx - 19, 7.1, cz - 19);
+          scene.add(lb);
+        }
+      }
+    }
+
+    function buildChargingStation(cx, cz) {
+      // Glowing green bay pad
+      const pad = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 24),
+        new THREE.MeshBasicMaterial({ color: 0x00BFA5, transparent: true, opacity: 0.28 })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(cx, 0.28, cz);
+      scene.add(pad);
+
+      // Canopy roof
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(14, 0.8, 10),
+        new THREE.MeshLambertMaterial({ color: 0x00897B })
+      );
+      canopy.position.set(cx, 5.2, cz);
+      scene.add(canopy);
+
+      // V-GREEN sign on canopy
+      const signTex = makeTextTexture('⚡ V-GREEN SẠC PIN', '#00BFA5', '#ffffff', 256, 64, 24);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.2), new THREE.MeshBasicMaterial({ map: signTex }));
+      sign.position.set(cx, 5.2, cz + 5.05);
+      scene.add(sign);
+      const sign2 = sign.clone();
+      sign2.position.z = cz - 5.05;
+      sign2.rotation.y = Math.PI;
+      scene.add(sign2);
+
+      // Pillars
+      const pilMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+      [[-5.5, -3.5], [5.5, -3.5], [-5.5, 3.5], [5.5, 3.5]].forEach(([ox, oz]) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5, 0.6), pilMat);
+        p.position.set(cx + ox, 2.6, cz + oz);
+        scene.add(p);
+      });
+
+      // 2 Charging booths
+      [-2.5, 2.5].forEach(ox => {
+        const booth = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 2.3, 0.8),
+          new THREE.MeshLambertMaterial({ color: 0x00BFA5 })
+        );
+        booth.position.set(cx + ox, 1.35, cz - 3.5);
+        scene.add(booth);
+      });
+    }
+
+    /* ==================== 7. NPC TRAFFIC ==================== */
+    function spawnTraffic() {
+      const colors = [0xef4444, 0x3b82f6, 0xf59e0b, 0xf8fafc, 0x64748b, 0x8b5cf6];
+      for (let i = 0; i < 14; i++) {
+        const isVert = i % 2 === 0;
+        const line = GRID_LINES[i % GRID_LINES.length];
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        const laneOffset = dir * 3.8;
+
+        const g = new THREE.Group();
+        const col = colors[i % colors.length];
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.75, 3.9), new THREE.MeshLambertMaterial({ color: col }));
+        body.position.y = 0.65;
+        g.add(body);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.62, 2.0), new THREE.MeshLambertMaterial({ color: col }));
+        top.position.set(0, 1.3, -0.15);
+        g.add(top);
+
+        const startPos = -110 + Math.random() * 220;
+        if (isVert) {
+          g.position.set(line + laneOffset, 0, startPos);
+          g.rotation.y = dir > 0 ? 0 : Math.PI;
+        } else {
+          g.position.set(startPos, 0, line - laneOffset);
+          g.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+        scene.add(g);
+        npcCars.push({
+          mesh: g,
+          isVert,
+          dir,
+          speed: 7 + Math.random() * 5
+        });
+      }
+    }
+
+    function updateTraffic(dt) {
+      for (let i = 0; i < npcCars.length; i++) {
+        const c = npcCars[i];
+        let stopped = false;
+
+        // Check red traffic light ahead
+        for (let t = 0; t < trafficLights.length; t++) {
+          const tl = trafficLights[t];
+          if (c.isVert && tl.state === 'red') {
+            const dz = tl.z - c.mesh.position.z;
+            if (Math.abs(c.mesh.position.x - tl.x) < 8 && dz * c.dir > 6 && dz * c.dir < 15) {
+              stopped = true; break;
+            }
+          } else if (!c.isVert && tl.state === 'green') {
+            const dx = tl.x - c.mesh.position.x;
+            if (Math.abs(c.mesh.position.z - tl.z) < 8 && dx * c.dir > 6 && dx * c.dir < 15) {
+              stopped = true; break;
+            }
+          }
+        }
+
+        // Slow down if player is directly in front
+        const distP = Math.hypot(c.mesh.position.x - phys.x, c.mesh.position.z - phys.z);
+        if (distP < 5.5) stopped = true;
+
+        if (!stopped) {
+          if (c.isVert) {
+            c.mesh.position.z += c.dir * c.speed * dt;
+            if (c.mesh.position.z > MAP_LIMIT) c.mesh.position.z = -MAP_LIMIT;
+            if (c.mesh.position.z < -MAP_LIMIT) c.mesh.position.z = MAP_LIMIT;
+          } else {
+            c.mesh.position.x += c.dir * c.speed * dt;
+            if (c.mesh.position.x > MAP_LIMIT) c.mesh.position.x = -MAP_LIMIT;
+            if (c.mesh.position.x < -MAP_LIMIT) c.mesh.position.x = MAP_LIMIT;
+          }
+        }
+
+        // Collision with player
+        if (distP < 2.6 && phys.hitCooldown <= 0) {
+          phys.hitCooldown = 1.6;
+          phys.speed = -phys.speed * 0.35;
+          const fine = 15000;
+          state.money = Math.max(0, state.money - fine);
+          state.rating = Math.max(1.0, +(state.rating - 0.15).toFixed(2));
+          sound.playCrash();
+          showToast('💥 Va chạm giao thông! -15.000đ • -0.15⭐', 'err');
+          saveGame();
+          updateHudText();
+        }
+      }
+    }
+
+    /* ==================== 8. RIDE OFFER & TRIP SYSTEM ==================== */
+    function generateOffer() {
+      const idx1 = Math.floor(Math.random() * LANDMARKS.length);
+      let idx2 = Math.floor(Math.random() * LANDMARKS.length);
+      if (idx2 === idx1) idx2 = (idx1 + 3) % LANDMARKS.length;
+      const pick = LANDMARKS[idx1];
+      const drop = LANDMARKS[idx2];
+      const distUnits = Math.hypot(drop.x - pick.x, drop.z - pick.z);
+      const distKm = Math.max(0.8, +(distUnits / 55).toFixed(1));
+      const veh = getCurVeh();
+      const fare = Math.round((18000 + distKm * 14500) * veh.fareMult / 1000) * 1000;
+
+      activeOffer = { pick, drop, distKm, fare, service: veh.name };
+      offerTimer = 15;
+
+      document.getElementById('offerService').textContent = veh.name;
+      document.getElementById('offerFare').textContent = fmtVND(fare);
+      document.getElementById('offerSub').textContent = `Tiền mặt • Quãng đường ${distKm} km`;
+      document.getElementById('offerPick').textContent = pick.name;
+      document.getElementById('offerDrop').textContent = drop.name;
+      document.getElementById('rideOfferSheet').classList.add('show');
+      sound.playOfferChime();
+    }
+
+    function hideOffer() {
+      activeOffer = null;
+      document.getElementById('rideOfferSheet').classList.remove('show');
+      offerCooldown = 4.5 + Math.random() * 4;
+    }
+
+    function acceptOffer() {
+      if (!activeOffer) return;
+      activeTrip = {
+        phase: 'pickup',
+        pick: activeOffer.pick,
+        drop: activeOffer.drop,
+        fare: activeOffer.fare,
+        distKm: activeOffer.distKm
+      };
+      hideOffer();
+      pickupBeacon.position.set(activeTrip.pick.x, 4, activeTrip.pick.z);
+      pickupBeacon.visible = true;
+      dropoffBeacon.visible = false;
+      navArrow3D.visible = true;
+      document.getElementById('gpsBanner').classList.add('show');
+      showToast('Đã nhận cuốc! Hãy đến đón khách tại ' + activeTrip.pick.name);
+    }
+
+    function handleTripAction() {
+      if (!activeTrip) return;
+      if (activeTrip.phase === 'pickup') {
+        activeTrip.phase = 'dropoff';
+        pickupBeacon.visible = false;
+        dropoffBeacon.position.set(activeTrip.drop.x, 4, activeTrip.drop.z);
+        dropoffBeacon.visible = true;
+        document.getElementById('tripActionWrap').classList.remove('show');
+        sound.playOfferChime();
+        showToast('Đã đón khách! Đưa khách tới ' + activeTrip.drop.name);
+      } else {
+        const fare = activeTrip.fare;
+        state.money += fare;
+        state.trips += 1;
+        state.rating = Math.min(5.0, +(state.rating + 0.03).toFixed(2));
+        activeTrip = null;
+        dropoffBeacon.visible = false;
+        navArrow3D.visible = false;
+        document.getElementById('gpsBanner').classList.remove('show');
+        document.getElementById('tripActionWrap').classList.remove('show');
+        offerCooldown = 4;
+        sound.playCashChime();
+        showToast('🎉 Hoàn thành cuốc! +' + fmtVND(fare));
+        saveGame();
+        updateHudText();
+      }
+    }
+
+    /* ==================== 9. DAY / SUNSET / NIGHT LIGHTING ==================== */
+    function applyTimeOfDay() {
+      const btn = document.getElementById('timeBtn');
+      const isNight = state.timeMode === 2;
+      if (state.timeMode === 0) {
+        // Day
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.Fog(0x87ceeb, 90, 240);
+        hemiLight.intensity = 0.85;
+        dirLight.intensity = 0.85;
+        dirLight.color.setHex(0xffffff);
+        btn.textContent = '☀️';
+      } else if (state.timeMode === 1) {
+        // Sunset
+        scene.background = new THREE.Color(0xfb923c);
+        scene.fog = new THREE.Fog(0xfb923c, 80, 220);
+        hemiLight.intensity = 0.55;
+        dirLight.intensity = 0.75;
+        dirLight.color.setHex(0xffb74d);
+        btn.textContent = '🌇';
+      } else {
+        // Night
+        scene.background = new THREE.Color(0x0b1120);
+        scene.fog = new THREE.Fog(0x0b1120, 60, 190);
+        hemiLight.intensity = 0.25;
+        dirLight.intensity = 0.25;
+        dirLight.color.setHex(0x93c5fd);
+        btn.textContent = '🌙';
+        phys.lightsOn = true;
+      }
+      if (headlightL) headlightL.visible = phys.lightsOn;
+      document.getElementById('lightBtn').classList.toggle('active', phys.lightsOn);
+      streetLampMats.forEach(m => m.color.setHex(isNight ? 0xfef08a : 0x94a3b8));
+    }
+
+    /* ==================== 10. UI & MINIMAP ==================== */
+    function updateHudText() {
+      document.getElementById('moneyVal').textContent = fmtVND(state.money);
+      document.getElementById('ratingVal').textContent = state.rating.toFixed(2);
+      document.getElementById('tripsVal').textContent = state.trips;
+      document.getElementById('vehBadge').textContent = getCurVeh().name;
+      document.getElementById('soundBtn').textContent = state.soundOn ? '🔊' : '🔇';
+      document.getElementById('toggleSoundSettingBtn').textContent = state.soundOn ? 'Đang bật' : 'Đang tắt';
+      document.getElementById('toggleControlBtn').textContent = state.controlMode === 'wheel' ? 'Vô-lăng xoay' : 'Nút Trái/Phải';
+      document.getElementById('wheelWrap').style.display = state.controlMode === 'wheel' ? 'flex' : 'none';
+      document.getElementById('arrowBtnsWrap').style.display = state.controlMode === 'arrows' ? 'flex' : 'none';
+    }
+
+    function renderShop() {
+      const list = document.getElementById('shopList');
+      list.innerHTML = '';
+      VEHICLES.forEach(v => {
+        const owned = state.unlocked.includes(v.id);
+        const equipped = state.currentVeh === v.id;
+        const card = document.createElement('div');
+        card.className = 'veh-card' + (equipped ? ' active' : '');
+        card.innerHTML = `
+          <div>
+            <div class="veh-name">${v.name} <span style="font-size:11px; color:#00897B;">(${v.model})</span></div>
+            <div class="veh-desc">${v.desc}</div>
+          </div>
+          <button class="veh-btn ${equipped ? 'equipped' : owned ? 'owned' : ''}">
+            ${equipped ? 'Đang lái' : owned ? 'Chọn xe' : fmtVND(v.price)}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (equipped) return;
+          if (owned) {
+            state.currentVeh = v.id;
+            swapPlayerVehicle();
+            saveGame();
+            renderShop();
+            showToast('Đã đổi sang ' + v.name);
+          } else if (state.money >= v.price) {
+            state.money -= v.price;
+            state.unlocked.push(v.id);
+            state.currentVeh = v.id;
+            swapPlayerVehicle();
+            saveGame();
+            updateHudText();
+            renderShop();
+            sound.playCashChime();
+            showToast('🎉 Chúc mừng bạn đã sở hữu ' + v.name + '!');
+          } else {
+            showToast('Chưa đủ tiền mua ' + v.name + '!', 'err');
+          }
+        };
+        list.appendChild(card);
+      });
+    }
+
+    function drawMinimap() {
+      const mc = document.getElementById('minimapCanvas');
+      const ctx = mc.getContext('2d');
+      const W = mc.width, H = mc.height;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, W, H);
+
+      const mapToPx = (val) => ((val + 150) / 300) * W;
+
+      // Roads
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 7;
+      GRID_LINES.forEach(g => {
+        const p = mapToPx(g);
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(W, p); ctx.stroke();
+      });
+
+      // V-GREEN chargers
+      CHARGERS.forEach(ch => {
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(mapToPx(ch.x), mapToPx(ch.z), 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Route line & Target
+      if (activeTrip) {
+        const tgt = activeTrip.phase === 'pickup' ? activeTrip.pick : activeTrip.drop;
+        ctx.strokeStyle = '#00BFA5';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(mapToPx(phys.x), mapToPx(phys.z));
+        ctx.lineTo(mapToPx(tgt.x), mapToPx(tgt.z));
+        ctx.stroke();
+
+        ctx.fillStyle = activeTrip.phase === 'pickup' ? '#00BFA5' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(mapToPx(tgt.x), mapToPx(tgt.z), 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player arrow
+      const px = mapToPx(phys.x), pz = mapToPx(phys.z);
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.rotate(-phys.yaw + Math.PI);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(5, 6);
+      ctx.lineTo(0, 3);
+      ctx.lineTo(-5, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /* ==================== 11. INPUT BINDINGS (TOUCH + KEYBOARD) ==================== */
+    function bindControls() {
+      const unlockOnce = () => sound.unlock();
+      window.addEventListener('touchstart', unlockOnce, { passive: true });
+      window.addEventListener('mousedown', unlockOnce);
+      window.addEventListener('keydown', unlockOnce);
+
+      // Keyboard
+      window.addEventListener('keydown', e => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') input.gas = true;
+        if (k === 's' || k === 'arrowdown' || k === ' ') input.brake = true;
+        if (k === 'a' || k === 'arrowleft') input.left = true;
+        if (k === 'd' || k === 'arrowright') input.right = true;
+        if (k === 'h') { input.horn = true; sound.playHorn(true); }
+        if (k === 'c') { camMode = (camMode + 1) % 3; }
+        if (k === 'l') {
+          phys.lightsOn = !phys.lightsOn;
+          if (headlightL) headlightL.visible = phys.lightsOn;
+          document.getElementById('lightBtn').classList.toggle('active', phys.lightsOn);
+        }
+      });
+      window.addEventListener('keyup', e => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') input.gas = false;
+        if (k === 's' || k === 'arrowdown' || k === ' ') input.brake = false;
+        if (k === 'a' || k === 'arrowleft') input.left = false;
+        if (k === 'd' || k === 'arrowright') input.right = false;
+        if (k === 'h') { input.horn = false; sound.playHorn(false); }
+      });
+
+      // Touch helper for multi-touch buttons
+      function bindHold(el, onDown, onUp) {
+        const start = e => { e.preventDefault(); el.classList.add('pressed', 'active'); onDown(); };
+        const end = e => { e.preventDefault(); el.classList.remove('pressed', 'active'); onUp(); };
+        el.addEventListener('touchstart', start, { passive: false });
+        el.addEventListener('touchend', end, { passive: false });
+        el.addEventListener('touchcancel', end, { passive: false });
+        el.addEventListener('mousedown', start);
+        el.addEventListener('mouseup', end);
+        el.addEventListener('mouseleave', end);
+      }
+
+      bindHold(document.getElementById('gasPedal'), () => input.gas = true, () => input.gas = false);
+      bindHold(document.getElementById('brakePedal'), () => input.brake = true, () => input.brake = false);
+      bindHold(document.getElementById('btnLeft'), () => input.left = true, () => input.left = false);
+      bindHold(document.getElementById('btnRight'), () => input.right = true, () => input.right = false);
+      bindHold(document.getElementById('hornBtn'), () => { input.horn = true; sound.playHorn(true); }, () => { input.horn = false; sound.playHorn(false); });
+
+      // Steering Wheel Drag (Multi-touch safe)
+      const wheelWrap = document.getElementById('wheelWrap');
+      const wheelSvg = document.getElementById('wheelSvg');
+      let wheelTouchId = null;
+
+      function updateWheelFromClientX(cx) {
+        const rect = wheelWrap.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const norm = Math.max(-1, Math.min(1, (cx - centerX) / (rect.width * 0.45)));
+        input.wheelSteer = norm;
+        wheelSvg.style.transform = `rotate(${norm * 85}deg)`;
+      }
+
+      wheelWrap.addEventListener('touchstart', e => {
+        e.preventDefault();
+        if (wheelTouchId === null && e.changedTouches.length > 0) {
+          wheelTouchId = e.changedTouches[0].identifier;
+          updateWheelFromClientX(e.changedTouches[0].clientX);
+        }
+      }, { passive: false });
+      wheelWrap.addEventListener('touchmove', e => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === wheelTouchId) {
+            updateWheelFromClientX(e.changedTouches[i].clientX);
+          }
+        }
+      }, { passive: false });
+      const releaseWheel = e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === wheelTouchId) {
+            wheelTouchId = null;
+            input.wheelSteer = 0;
+            wheelSvg.style.transform = 'rotate(0deg)';
+          }
+        }
+      };
+      wheelWrap.addEventListener('touchend', releaseWheel);
+      wheelWrap.addEventListener('touchcancel', releaseWheel);
+
+      // Mouse drag fallback for steering wheel on PC
+      let mouseWheelDown = false;
+      wheelWrap.addEventListener('mousedown', e => { mouseWheelDown = true; updateWheelFromClientX(e.clientX); });
+      window.addEventListener('mousemove', e => { if (mouseWheelDown) updateWheelFromClientX(e.clientX); });
+      window.addEventListener('mouseup', () => {
+        if (mouseWheelDown) {
+          mouseWheelDown = false;
+          input.wheelSteer = 0;
+          wheelSvg.style.transform = 'rotate(0deg)';
+        }
+      });
+
+      // UI buttons
+      document.getElementById('onlineBtn').onclick = () => {
+        isOnline = !isOnline;
+        document.getElementById('onlineBtn').classList.toggle('offline', !isOnline);
+        document.getElementById('onlineTxt').textContent = isOnline ? 'Đang trực tuyến' : 'Ngoại tuyến';
+        if (!isOnline && activeOffer) hideOffer();
+      };
+      document.getElementById('lightBtn').onclick = () => {
+        phys.lightsOn = !phys.lightsOn;
+        if (headlightL) headlightL.visible = phys.lightsOn;
+        document.getElementById('lightBtn').classList.toggle('active', phys.lightsOn);
+      };
+      document.getElementById('camBtn').onclick = () => {
+        camMode = (camMode + 1) % 3;
+        showToast(['Góc nhìn thứ 3', 'Góc nhìn khoang lái', 'Góc nhìn trên cao'][camMode]);
+      };
+      document.getElementById('timeBtn').onclick = () => {
+        state.timeMode = (state.timeMode + 1) % 3;
+        applyTimeOfDay();
+        saveGame();
+      };
+      document.getElementById('soundBtn').onclick = () => {
+        state.soundOn = !state.soundOn;
+        saveGame();
+        updateHudText();
+      };
+      document.getElementById('shopBtn').onclick = () => {
+        renderShop();
+        document.getElementById('shopModal').classList.add('show');
+      };
+      document.getElementById('closeShopBtn').onclick = () => document.getElementById('shopModal').classList.remove('show');
+      document.getElementById('settingsBtn').onclick = () => document.getElementById('settingsModal').classList.add('show');
+      document.getElementById('closeSettingsBtn').onclick = () => document.getElementById('settingsModal').classList.remove('show');
+      document.getElementById('toggleControlBtn').onclick = () => {
+        state.controlMode = state.controlMode === 'wheel' ? 'arrows' : 'wheel';
+        saveGame();
+        updateHudText();
+      };
+      document.getElementById('toggleSoundSettingBtn').onclick = () => {
+        state.soundOn = !state.soundOn;
+        saveGame();
+        updateHudText();
+      };
+      document.getElementById('resetSaveBtn').onclick = () => {
+        localStorage.removeItem(SAVE_KEY);
+        location.reload();
+      };
+      document.getElementById('acceptOfferBtn').onclick = acceptOffer;
+      document.getElementById('skipOfferBtn').onclick = hideOffer;
+      document.getElementById('tripActionBtn').onclick = handleTripAction;
+    }
+
+    /* ==================== 12. GAME LOOP ==================== */
+    let lastTime = 0;
+    let simTime = 0;
+    let minimapFrame = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+      simTime += dt;
+
+      const veh = getCurVeh();
+      const maxSpeedMs = veh.maxSpeed / 3.6;
+
+      // Traffic Lights cycle (every 10s)
+      trafficLights.forEach(tl => {
+        const cycle = (simTime + tl.phaseOffset) % 14;
+        if (cycle < 6) {
+          tl.state = 'green'; tl.bulbMat.color.setHex(0x22c55e);
+        } else if (cycle < 7.5) {
+          tl.state = 'yellow'; tl.bulbMat.color.setHex(0xfacc15);
+        } else {
+          tl.state = 'red'; tl.bulbMat.color.setHex(0xef4444);
+        }
+      });
+
+      // Player Physics
+      if (phys.hitCooldown > 0) phys.hitCooldown -= dt;
+
+      if (input.gas && phys.battery > 0) {
+        phys.speed += veh.accel * 0.45 * dt;
+      } else if (input.brake) {
+        if (phys.speed > 0.5) {
+          phys.speed -= veh.brake * 0.65 * dt;
+        } else {
+          phys.speed -= veh.accel * 0.3 * dt; // Reverse
+        }
+      } else {
+        // Natural rolling resistance
+        phys.speed *= Math.pow(0.28, dt);
+        if (Math.abs(phys.speed) < 0.08) phys.speed = 0;
+      }
+      phys.speed = Math.max(-maxSpeedMs * 0.35, Math.min(maxSpeedMs, phys.speed));
+
+      // Steering
+      let steerInput = 0;
+      if (input.left) steerInput -= 1;
+      if (input.right) steerInput += 1;
+      if (Math.abs(input.wheelSteer) > 0.05) steerInput = input.wheelSteer;
+
+      const turnFactor = Math.min(1, Math.abs(phys.speed) / 3.5);
+      const dirSign = phys.speed >= 0 ? 1 : -1;
+      phys.yaw -= steerInput * veh.turnSpeed * turnFactor * dirSign * dt;
+
+      // Move & Collide
+      const nextX = phys.x + Math.sin(phys.yaw) * phys.speed * dt;
+      const nextZ = phys.z + Math.cos(phys.yaw) * phys.speed * dt;
+
+      let blocked = false;
+      if (Math.abs(nextX) > MAP_LIMIT || Math.abs(nextZ) > MAP_LIMIT) blocked = true;
+      for (let i = 0; i < buildingColliders.length; i++) {
+        const b = buildingColliders[i];
+        if (nextX > b.minX && nextX < b.maxX && nextZ > b.minZ && nextZ < b.maxZ) {
+          blocked = true; break;
+        }
+      }
+
+      if (!blocked) {
+        phys.x = nextX;
+        phys.z = nextZ;
+      } else {
+        if (Math.abs(phys.speed) > 4 && phys.hitCooldown <= 0) {
+          phys.hitCooldown = 1.2;
+          sound.playCrash();
+          showToast('💥 Cẩn thận va quệt vỉa hè!', 'warn');
+        }
+        phys.speed = -phys.speed * 0.25;
+      }
+
+      playerGroup.position.set(phys.x, 0, phys.z);
+      playerGroup.rotation.y = phys.yaw;
+
+      // Brake lights & Blinkers
+      if (brakeLightMat) brakeLightMat.color.setHex(input.brake ? 0xff1744 : 0x7f1d1d);
+      const blinkOn = Math.floor(simTime * 5) % 2 === 0;
+      const turnL = steerInput < -0.25;
+      const turnR = steerInput > 0.25;
+      if (blinkLMat) blinkLMat.color.setHex(turnL && blinkOn ? 0xfbbf24 : 0x78350f);
+      if (blinkRMat) blinkRMat.color.setHex(turnR && blinkOn ? 0xfbbf24 : 0x78350f);
+      document.getElementById('blinkL').classList.toggle('on', turnL && blinkOn);
+      document.getElementById('blinkR').classList.toggle('on', turnR && blinkOn);
+
+      // Battery drain & V-GREEN Charging
+      const speedKmh = Math.abs(phys.speed) * 3.6;
+      if (speedKmh > 1) {
+        phys.battery = Math.max(0, phys.battery - (speedKmh * 0.0022) * dt);
+      }
+
+      let inCharger = false;
+      for (let i = 0; i < CHARGERS.length; i++) {
+        if (Math.hypot(phys.x - CHARGERS[i].x, phys.z - CHARGERS[i].z) < 11.5) {
+          inCharger = true; break;
+        }
+      }
+      if (inCharger && speedKmh < 3 && phys.battery < 99.9) {
+        phys.charging = true;
+        const prev = Math.floor(phys.battery);
+        phys.battery = Math.min(100, phys.battery + 14 * dt);
+        const cost = 220 * dt;
+        state.money = Math.max(0, state.money - cost);
+        document.getElementById('chargingHud').classList.add('show');
+        document.getElementById('chargePctTxt').textContent = Math.floor(phys.battery) + '%';
+        document.getElementById('chargeBarFill').style.width = phys.battery + '%';
+        if (Math.floor(phys.battery) > prev && Math.floor(phys.battery) % 5 === 0) {
+          sound.playChargePulse(phys.battery);
+        }
+        if (phys.battery >= 99.9) {
+          phys.battery = 100;
+          sound.playChargeFull();
+          showToast('⚡ Đã sạc đầy 100% pin tại Trạm V-GREEN!');
+          saveGame();
+          updateHudText();
+        }
+      } else {
+        if (phys.charging) {
+          phys.charging = false;
+          document.getElementById('chargingHud').classList.remove('show');
+          updateHudText();
+        }
+      }
+
+      // Empty battery rescue
+      if (phys.battery <= 0 && speedKmh < 1) {
+        phys.battery = 35;
+        state.money = Math.max(0, state.money - 50000);
+        showToast('🪫 Hết sạch pin! Cứu hộ Xanh SM sạc 35% (-50.000đ)', 'err');
+        saveGame();
+        updateHudText();
+      }
+
+      // Update Sound Motor
+      sound.updateMotor(speedKmh);
+
+      // Update Cluster HUD
+      document.getElementById('speedVal').textContent = Math.round(speedKmh);
+      document.getElementById('gP').classList.toggle('active', speedKmh < 1);
+      document.getElementById('gD').classList.toggle('active', phys.speed > 0.3);
+      document.getElementById('gR').classList.toggle('active', phys.speed < -0.3);
+      document.getElementById('gN').classList.remove('active');
+
+      const batInt = Math.ceil(phys.battery);
+      document.getElementById('batPct').textContent = '⚡ ' + batInt + '%';
+      document.getElementById('batKm').textContent = Math.round((phys.battery / 100) * veh.rangeKm) + ' km';
+      const batFill = document.getElementById('batFill');
+      batFill.style.width = phys.battery + '%';
+      batFill.style.background = phys.battery < 20 ? '#ef4444' : phys.battery < 40 ? '#f59e0b' : '#00BFA5';
+
+      // Ride Offers & Active Trip Navigation
+      if (isOnline && !activeTrip && !activeOffer) {
+        offerCooldown -= dt;
+        if (offerCooldown <= 0) generateOffer();
+      }
+      if (activeOffer) {
+        offerTimer -= dt;
+        document.getElementById('offerCountdown').textContent = Math.max(0, Math.ceil(offerTimer)) + 's';
+        document.getElementById('offerTimerFill').style.width = Math.max(0, (offerTimer / 15) * 100) + '%';
+        if (offerTimer <= 0) hideOffer();
+      }
+      if (activeTrip) {
+        const tgt = activeTrip.phase === 'pickup' ? activeTrip.pick : activeTrip.drop;
+        const dx = tgt.x - phys.x;
+        const dz = tgt.z - phys.z;
+        const dist = Math.hypot(dx, dz);
+
+        // Rotate 3D floating arrow toward target
+        const targetAngle = Math.atan2(dx, dz);
+        navArrow3D.rotation.y = targetAngle - phys.yaw;
+        navArrow3D.position.y = 3.2 + Math.sin(simTime * 5) * 0.2;
+
+        // GPS Banner
+        document.getElementById('gpsDist').textContent = Math.round(dist * 3.5) + ' m';
+        document.getElementById('gpsAddr').textContent = (activeTrip.phase === 'pickup' ? 'Đón khách: ' : 'Trả khách: ') + tgt.name;
+
+        let relAngle = targetAngle - phys.yaw;
+        while (relAngle > Math.PI) relAngle -= Math.PI * 2;
+        while (relAngle < -Math.PI) relAngle += Math.PI * 2;
+        document.getElementById('gpsArrow').textContent = Math.abs(relAngle) < 0.45 ? '⬆️' : relAngle > 0 ? '⬅️' : '➡️';
+
+        const actionWrap = document.getElementById('tripActionWrap');
+        if (dist < 10 && speedKmh < 12) {
+          document.getElementById('tripActionBtn').textContent = activeTrip.phase === 'pickup' ? '✅ ĐÃ ĐÓN KHÁCH' : '🏁 HOÀN THÀNH CUỐC';
+          actionWrap.classList.add('show');
+        } else {
+          actionWrap.classList.remove('show');
+        }
+      }
+
+      // Update Traffic
+      updateTraffic(dt);
+
+      // Camera Follow
+      if (camMode === 0) {
+        // 3rd Person Chase
+        const backDist = state.currentVeh === 'bike' ? 6.5 : 8.5;
+        const camH = state.currentVeh === 'bike' ? 3.5 : 4.2;
+        const targetPos = new THREE.Vector3(
+          phys.x - Math.sin(phys.yaw) * backDist,
+          camH,
+          phys.z - Math.cos(phys.yaw) * backDist
+        );
+        camera.position.lerp(targetPos, 1 - Math.pow(0.015, dt));
+        camera.lookAt(phys.x + Math.sin(phys.yaw) * 6, 1.4, phys.z + Math.cos(phys.yaw) * 6);
+      } else if (camMode === 1) {
+        // 1st Person Cockpit / Handlebar
+        const eyeH = state.currentVeh === 'bike' ? 1.85 : 1.45;
+        camera.position.set(
+          phys.x + Math.sin(phys.yaw) * 0.5,
+          eyeH,
+          phys.z + Math.cos(phys.yaw) * 0.5
+        );
+        camera.lookAt(phys.x + Math.sin(phys.yaw) * 18, eyeH - 0.15, phys.z + Math.cos(phys.yaw) * 18);
+      } else {
+        // Top-Down GPS
+        camera.position.lerp(new THREE.Vector3(phys.x, 42, phys.z + 12), 1 - Math.pow(0.02, dt));
+        camera.lookAt(phys.x, 0, phys.z);
+      }
+
+      // Draw Minimap every 3 frames to save mobile battery
+      minimapFrame++;
+      if (minimapFrame % 3 === 0) drawMinimap();
+
+      renderer.render(scene, camera);
+    }
+
+    /* ==================== 13. BOOTSTRAP ==================== */
+    window.initXanhSMGame = function() {
+      if (typeof THREE === 'undefined') return;
+      loadSave();
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 300);
+
+      renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gameCanvas'), antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
+      scene.add(hemiLight);
+      dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(60, 120, 40);
+      scene.add(dirLight);
+
+      buildCity();
+      spawnTraffic();
+
+      // Player group & floating 3D arrow
+      playerGroup = new THREE.Group();
+      scene.add(playerGroup);
+      swapPlayerVehicle();
+
+      const arrowGeo = new THREE.ConeGeometry(0.55, 1.5, 4);
+      arrowGeo.rotateX(Math.PI / 2);
+      navArrow3D = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0x00e676 }));
+      navArrow3D.position.set(0, 3.2, 0);
+      navArrow3D.visible = false;
+      playerGroup.add(navArrow3D);
+
+      // Pickup & Dropoff 3D Beacons
+      pickupBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.2, 8, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x00BFA5, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      );
+      pickupBeacon.visible = false;
+      scene.add(pickupBeacon);
+
+      dropoffBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.2, 8, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      );
+      dropoffBeacon.visible = false;
+      scene.add(dropoffBeacon);
+
+      applyTimeOfDay();
+      updateHudText();
+      bindControls();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const startBtn = document.getElementById('startBtn');
+      startBtn.disabled = false;
+      startBtn.textContent = '🚀 BẮT ĐẦU CA LÁI';
+      startBtn.onclick = () => {
+        sound.unlock();
+        document.getElementById('loadingScreen').classList.add('hidden');
+        showToast('Chào mừng tài xế Xanh SM! Đang chờ nổ cuốc...');
+      };
+
+      requestAnimationFrame(animate);
+    };
+
+    if (typeof THREE !== 'undefined') {
+      window.initXanhSMGame();
+    }
+  })();
+  </script>
+</body>
+</html>

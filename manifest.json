@@ -1,0 +1,9 @@
+{
+  "name": "Xanh SM Driver 3D",
+  "short_name": "Xanh SM 3D",
+  "description": "Game 3D mô phỏng tài xế xe điện Xanh SM chạy mượt trên điện thoại và máy tính",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#00BFA5"
+}
