@@ -1,14 +1,13 @@
-# Xanh SM Driver 3D
+# Xanh SM Driver 3D — Bản v2 (Nhân vật 3D tỷ lệ thật)
 
-Web game 3D mô phỏng tài xế xe điện **Xanh SM** (Three.js + Web Audio API), tối ưu chạy mượt trên iPhone, Android và máy tính, deploy trực tiếp lên **GitHub Pages** không cần build.
+Web game 3D mô phỏng tài xế xe điện **Xanh SM** (Three.js + Web Audio API), tối ưu chạy mượt 60 FPS trên iPhone/Android và máy tính, deploy trực tiếp lên **GitHub Pages** không cần build.
 
-## Tính năng chính
-- **Đồ họa 3D đường phố Việt Nam:** Mặt đường nhựa vạch vàng, vạch ngựa vằn, đèn giao thông 3 màu hoạt động thật, trạm sạc **V-GREEN**, chu kỳ Ngày / Hoàng hôn / Đêm.
-- **3 phương tiện Xanh SM:** Xanh SM Bike (VinFast Feliz S), Xanh SM Taxi (VF 5 Plus), Xanh SM Luxury (VF 8 Eco) có biển số vàng `30K-888.88`, đèn pha, đèn phanh và xi-nhan.
-- **App Tài Xế & Taplo VinFast chuẩn đời thực:** Nổ cuốc trượt Bottom Sheet đếm ngược 15 giây, dẫn đường GPS + Mini-map, đồng hồ tốc độ `km/h`, cấp số `P/R/N/D`, % pin & quãng đường ước tính.
-- **Âm thanh Web Audio API (không cần file MP3):** Tiếng nổ cuốc, còi xe kép, động cơ điện đổi pitch theo tốc độ, sạc pin và va chạm.
+## Nâng cấp mới trong bản v2
+- **Tài xế 3D tỷ lệ thật:** Đầu, cổ, khuôn mặt vẽ chi tiết (`CanvasTexture`), mũ bảo hiểm Xanh SM 3/4 có kính chắn gió, áo khoác Xanh SM in logo sau lưng, cánh tay có khớp khuỷu nắm chặt tay lái (đầu và ghi-đông tự xoay theo góc lái). Trên ô tô VF 5 / VF 8, cửa kính bán trong suốt nhìn rõ tài xế ngồi sau vô-lăng.
+- **Khách hàng 3D đứng vẫy xe & lên xe thật:** Khách đứng tại điểm đón quay mặt về phía bạn và vẫy tay gọi xe; khi bấm **Đã đón khách**, khách đội mũ bảo hiểm xanh ngồi sau yên xe máy (hoặc ngồi hàng ghế sau trên Taxi/Luxury); khi trả khách sẽ xuống xe vẫy tay cảm ơn.
+- **Người đi bộ 3D trên vỉa hè:** 10 người dân đi dạo trên các tuyến phố với chuyển động vung tay chân tự nhiên.
 
-## Cách bật trên GitHub Pages
-1. Tải `index.html` và `manifest.json` lên repository GitHub.
-2. Vào **Settings** → **Pages** → chọn nhánh `main` và thư mục `/ (root)` → bấm **Save**.
-3. Đợi 1–2 phút và mở link GitHub Pages để chơi trực tiếp.
+## Cách cập nhật lên GitHub Pages
+1. Giải nén `xanh-sm-3d-v2.zip` lấy `index.html` và `manifest.json`.
+2. Tải đè lên repository GitHub của bạn → bấm **Commit changes**.
+3. Chờ 1–2 phút và tải lại link GitHub Pages để chơi bản v2.

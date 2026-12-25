@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Xanh SM 3D">
   <link rel="manifest" href="manifest.json">
-  <title>Xanh SM Driver 3D — Mô Phỏng Lái Xe Điện Thực Tế</title>
+  <title>Xanh SM Driver 3D v2 — Mô Phỏng Lái Xe Điện Thực Tế</title>
   <style>
     :root {
       --xanh: #00BFA5;
@@ -1306,11 +1306,324 @@
       return new THREE.CanvasTexture(c);
     }
 
+    /* ==================== 3B. REALISTIC 3D HUMAN BUILDER ==================== */
+    const FACE_TEX_CACHE = {};
+    function makeFaceTexture(skinHex) {
+      if (FACE_TEX_CACHE[skinHex]) return FACE_TEX_CACHE[skinHex];
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = skinHex;
+      ctx.fillRect(0, 0, 128, 128);
+      // Subtle cheek warmth
+      ctx.fillStyle = 'rgba(239, 120, 120, 0.14)';
+      ctx.beginPath(); ctx.arc(40, 74, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(88, 74, 13, 0, Math.PI * 2); ctx.fill();
+      // Eyebrows
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(33, 47); ctx.quadraticCurveTo(45, 42, 54, 46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(74, 46); ctx.quadraticCurveTo(83, 42, 95, 47); ctx.stroke();
+      // Eyes (whites + iris + pupil + highlight)
+      [44, 84].forEach(ex => {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.ellipse(ex, 57, 8, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2b1d14';
+        ctx.beginPath(); ctx.arc(ex, 57, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath(); ctx.arc(ex, 57, 2.0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(ex + 1.5, 55.5, 1.1, 0, Math.PI * 2); ctx.fill();
+      });
+      // Nose bridge shadow
+      ctx.strokeStyle = 'rgba(120, 72, 48, 0.35)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(64, 56); ctx.lineTo(62, 72); ctx.lineTo(67, 73); ctx.stroke();
+      // Natural smile mouth
+      ctx.strokeStyle = '#9f4a46';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(52, 86); ctx.quadraticCurveTo(64, 93, 76, 86); ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      FACE_TEX_CACHE[skinHex] = tex;
+      return tex;
+    }
+
+    let XANH_JACKET_TEX = null;
+    function getXanhJacketTex() {
+      if (XANH_JACKET_TEX) return XANH_JACKET_TEX;
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#00BFA5';
+      ctx.fillRect(0, 0, 256, 256);
+      // Dark side panels & collar accents
+      ctx.fillStyle = '#00796B';
+      ctx.fillRect(0, 0, 32, 256);
+      ctx.fillRect(224, 0, 32, 256);
+      // Reflective stripe
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 178, 256, 10);
+      // Back logo "XANH SM"
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 32px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('XANH SM', 128, 112);
+      ctx.font = '700 14px sans-serif';
+      ctx.fillStyle = '#ccfbf1';
+      ctx.fillText('TÀI XẾ XE ĐIỆN', 128, 138);
+      XANH_JACKET_TEX = new THREE.CanvasTexture(c);
+      return XANH_JACKET_TEX;
+    }
+
+    const OUTFIT_PRESETS = [
+      { shirt: 0x2563eb, pants: 0x1e293b, skin: '#f1c29b', hair: 0x18181b, shoe: 0xf8fafc, bag: 0x334155 },
+      { shirt: 0xf43f5e, pants: 0x334155, skin: '#f5cfa8', hair: 0x291c14, shoe: 0x111827, bag: 0xd97706 },
+      { shirt: 0xf8fafc, pants: 0x0f172a, skin: '#e8b48a', hair: 0x111827, shoe: 0x1f2937, bag: 0x0284c7 },
+      { shirt: 0xf59e0b, pants: 0x1e3a8a, skin: '#f3c6a0', hair: 0x3b2314, shoe: 0xe2e8f0, bag: 0x0f172a },
+      { shirt: 0x8b5cf6, pants: 0x1f2937, skin: '#f7d5b6', hair: 0x18181b, shoe: 0xffffff, bag: 0xbe123c },
+      { shirt: 0x10b981, pants: 0x3f3f46, skin: '#eab88f', hair: 0x1c1917, shoe: 0x18181b, bag: 0x78350f }
+    ];
+
+    /**
+     * Dựng mô hình người 3D tỷ lệ thật (đầu, mặt, cổ, vai, thân, tay có khớp khuỷu, chân có đầu gối & giày)
+     * pose: 'bikeDriver' | 'bikePassenger' | 'carDriver' | 'carPassenger' | 'standing'
+     */
+    function buildHumanModel(opts) {
+      opts = opts || {};
+      const pose = opts.pose || 'standing';
+      const isDriver = !!opts.isDriver;
+      const wearHelmet = !!opts.helmet;
+      const preset = opts.preset || OUTFIT_PRESETS[Math.floor(Math.random() * OUTFIT_PRESETS.length)];
+
+      const root = new THREE.Group();
+      const skinHex = isDriver ? '#eec098' : preset.skin;
+      const skinMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(skinHex) });
+      const faceMat = new THREE.MeshLambertMaterial({ map: makeFaceTexture(skinHex) });
+      const hairMat = new THREE.MeshLambertMaterial({ color: isDriver ? 0x18181b : preset.hair });
+      const shirtMat = isDriver
+        ? new THREE.MeshLambertMaterial({ map: getXanhJacketTex() })
+        : new THREE.MeshLambertMaterial({ color: preset.shirt });
+      const sleeveMat = new THREE.MeshLambertMaterial({ color: isDriver ? 0x00BFA5 : preset.shirt });
+      const pantsMat = new THREE.MeshLambertMaterial({ color: isDriver ? 0x111827 : preset.pants });
+      const shoeMat = new THREE.MeshLambertMaterial({ color: isDriver ? 0x1e293b : preset.shoe });
+      const helmetMat = new THREE.MeshLambertMaterial({ color: 0x00BFA5 });
+      const visorMat = new THREE.MeshLambertMaterial({ color: 0x0f172a, transparent: true, opacity: 0.78 });
+
+      // Upper body root (positioned at hip height)
+      const hipY = (pose === 'standing') ? 0.92 : 0.0;
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.18, 10), pantsMat);
+      pelvis.position.set(0, hipY, 0);
+      root.add(pelvis);
+
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.set(0, hipY + 0.08, 0);
+      root.add(torsoGroup);
+
+      // Tapered chest / jacket
+      const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.155, 0.48, 10), shirtMat);
+      chest.scale.set(1.12, 1, 0.72);
+      chest.position.set(0, 0.24, 0);
+      torsoGroup.add(chest);
+
+      // Collar
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.06, 10), sleeveMat);
+      collar.position.set(0, 0.49, 0);
+      torsoGroup.add(collar);
+
+      // Optional backpack for some passengers
+      if (!isDriver && pose === 'standing' && Math.random() > 0.45) {
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.34, 0.14),
+          new THREE.MeshLambertMaterial({ color: preset.bag })
+        );
+        bag.position.set(0, 0.27, -0.18);
+        torsoGroup.add(bag);
+      }
+
+      // Neck & Head Group
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.52, 0.01);
+      torsoGroup.add(headGroup);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.10, 8), skinMat);
+      neck.position.set(0, 0.04, 0);
+      headGroup.add(neck);
+
+      // Realistic oval cranium
+      const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), skinMat);
+      headSphere.scale.set(0.92, 1.12, 0.98);
+      headSphere.position.set(0, 0.19, 0);
+      headGroup.add(headSphere);
+
+      // Front face curved plane with procedural face texture
+      const facePlane = new THREE.Mesh(new THREE.CircleGeometry(0.105, 14), faceMat);
+      facePlane.position.set(0, 0.185, 0.118);
+      headGroup.add(facePlane);
+
+      // Ears
+      [-0.112, 0.112].forEach(ex => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), skinMat);
+        ear.scale.set(0.55, 1.1, 0.8);
+        ear.position.set(ex, 0.185, 0);
+        headGroup.add(ear);
+      });
+
+      if (wearHelmet) {
+        // Glossy Xanh SM 3/4 Helmet
+        const hShell = new THREE.Mesh(
+          new THREE.SphereGeometry(0.155, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.66),
+          helmetMat
+        );
+        hShell.position.set(0, 0.21, -0.01);
+        headGroup.add(hShell);
+        // White center racing stripe
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.035, 0.14, 0.26),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        stripe.position.set(0, 0.30, -0.01);
+        headGroup.add(stripe);
+        // Curved dark tinted visor
+        const visor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.156, 0.156, 0.085, 14, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+          visorMat
+        );
+        visor.position.set(0, 0.20, 0.005);
+        headGroup.add(visor);
+      } else {
+        // Realistic Hair Cap
+        const hairTop = new THREE.Mesh(
+          new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          hairMat
+        );
+        hairTop.scale.set(0.95, 1.08, 1.02);
+        hairTop.position.set(0, 0.21, -0.015);
+        headGroup.add(hairTop);
+      }
+
+      // Helper to build articulated limb (upper + joint + lower + extremity)
+      function makeArm(side) {
+        const armPivot = new THREE.Group();
+        armPivot.position.set(side * 0.235, 0.44, 0);
+
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 8), sleeveMat);
+        armPivot.add(shoulder);
+
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.27, 8), sleeveMat);
+        upperArm.position.set(0, -0.135, 0);
+        armPivot.add(upperArm);
+
+        const elbowPivot = new THREE.Group();
+        elbowPivot.position.set(0, -0.27, 0);
+        armPivot.add(elbowPivot);
+
+        const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), isDriver ? sleeveMat : skinMat);
+        elbowPivot.add(elbow);
+
+        const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.25, 8), isDriver ? sleeveMat : skinMat);
+        foreArm.position.set(0, -0.125, 0);
+        elbowPivot.add(foreArm);
+
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), skinMat);
+        hand.position.set(0, -0.26, 0);
+        elbowPivot.add(hand);
+
+        torsoGroup.add(armPivot);
+        return { pivot: armPivot, elbow: elbowPivot };
+      }
+
+      function makeLeg(side) {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(side * 0.095, hipY - 0.05, 0);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.42, 8), pantsMat);
+        thigh.position.set(0, -0.21, 0);
+        legPivot.add(thigh);
+
+        const kneePivot = new THREE.Group();
+        kneePivot.position.set(0, -0.42, 0);
+        legPivot.add(kneePivot);
+
+        const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), pantsMat);
+        kneePivot.add(knee);
+
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.042, 0.40, 8), pantsMat);
+        calf.position.set(0, -0.20, 0);
+        kneePivot.add(calf);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.22), shoeMat);
+        shoe.position.set(0, -0.42, 0.05);
+        kneePivot.add(shoe);
+
+        root.add(legPivot);
+        return { pivot: legPivot, knee: kneePivot };
+      }
+
+      const leftArm = makeArm(1);
+      const rightArm = makeArm(-1);
+      const leftLeg = makeLeg(1);
+      const rightLeg = makeLeg(-1);
+
+      // Apply Pose
+      if (pose === 'bikeDriver') {
+        torsoGroup.rotation.x = 0.24; // Lean slightly forward
+        headGroup.rotation.x = -0.18;
+        // Arms reach forward to scooter handlebars
+        leftArm.pivot.rotation.set(-1.08, 0, -0.18);
+        leftArm.elbow.rotation.x = -0.42;
+        rightArm.pivot.rotation.set(-1.08, 0, 0.18);
+        rightArm.elbow.rotation.x = -0.42;
+        // Legs seated on scooter floorboard
+        leftLeg.pivot.rotation.set(-1.25, 0, -0.18);
+        leftLeg.knee.rotation.x = 1.25;
+        rightLeg.pivot.rotation.set(-1.25, 0, 0.18);
+        rightLeg.knee.rotation.x = 1.25;
+      } else if (pose === 'bikePassenger') {
+        torsoGroup.rotation.x = 0.12;
+        leftArm.pivot.rotation.set(-0.72, 0, -0.12);
+        leftArm.elbow.rotation.x = -0.65;
+        rightArm.pivot.rotation.set(-0.72, 0, 0.12);
+        rightArm.elbow.rotation.x = -0.65;
+        leftLeg.pivot.rotation.set(-1.15, 0, -0.28);
+        leftLeg.knee.rotation.x = 1.35;
+        rightLeg.pivot.rotation.set(-1.15, 0, 0.28);
+        rightLeg.knee.rotation.x = 1.35;
+      } else if (pose === 'carDriver') {
+        torsoGroup.rotation.x = -0.08;
+        leftArm.pivot.rotation.set(-1.05, 0, -0.12);
+        leftArm.elbow.rotation.x = -0.52;
+        rightArm.pivot.rotation.set(-1.05, 0, 0.12);
+        rightArm.elbow.rotation.x = -0.52;
+        leftLeg.pivot.rotation.set(-1.45, 0, 0);
+        leftLeg.knee.rotation.x = 1.2;
+        rightLeg.pivot.rotation.set(-1.45, 0, 0);
+        rightLeg.knee.rotation.x = 1.2;
+      } else if (pose === 'carPassenger') {
+        torsoGroup.rotation.x = -0.10;
+        leftArm.pivot.rotation.set(-0.45, 0, -0.08);
+        leftArm.elbow.rotation.x = -0.8;
+        rightArm.pivot.rotation.set(-0.45, 0, 0.08);
+        rightArm.elbow.rotation.x = -0.8;
+        leftLeg.pivot.rotation.set(-1.45, 0, 0);
+        leftLeg.knee.rotation.x = 1.35;
+        rightLeg.pivot.rotation.set(-1.45, 0, 0);
+        rightLeg.knee.rotation.x = 1.35;
+      }
+
+      root.userData = { headGroup, torsoGroup, leftArm, rightArm, leftLeg, rightLeg, preset };
+      return root;
+    }
+
     /* ==================== 4. MAIN 3D ENGINE ==================== */
     let scene, camera, renderer, hemiLight, dirLight;
     let playerGroup, playerMesh, navArrow3D;
     let headlightL, headlightR, brakeLightMat, blinkLMat, blinkRMat;
     let pickupBeacon, dropoffBeacon;
+    let driverHuman = null, bikeHandlebarGroup = null, onBoardPassenger = null;
+    let waitingPassenger = null, dropoffPassenger = null, dropoffByeTimer = 0;
+    let currentPassengerPreset = null;
+    let pedestrians = [];
     let buildingColliders = [];
     let trafficLights = [];
     let npcCars = [];
@@ -1365,7 +1678,8 @@
       const g = new THREE.Group();
       const xanhMat = new THREE.MeshLambertMaterial({ color: 0x00BFA5 });
       const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-      const glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+      const glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a, transparent: true, opacity: 0.44 });
+      const cabinInnerMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
       const chromeMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
       const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
 
@@ -1379,55 +1693,80 @@
       const decalTex = makeTextTexture('XANH SM', '#00BFA5', '#ffffff', 256, 64, 38);
       const decalMat = new THREE.MeshBasicMaterial({ map: decalTex });
 
+      driverHuman = null;
+      bikeHandlebarGroup = null;
+      onBoardPassenger = null;
+
       if (vehId === 'bike') {
         // Scooter body (VinFast Feliz S)
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.65, 1.85), xanhMat);
-        body.position.set(0, 0.58, 0);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.56, 1.88), xanhMat);
+        body.position.set(0, 0.56, 0);
         g.add(body);
 
+        // Footboard deck
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.72), darkMat);
+        deck.position.set(0, 0.36, 0.22);
+        g.add(deck);
+
         // Front shield
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.35), xanhMat);
-        shield.position.set(0, 0.92, 0.72);
+        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.82, 0.32), xanhMat);
+        shield.position.set(0, 0.88, 0.72);
         shield.rotation.x = -0.18;
         g.add(shield);
 
-        // Handlebar
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 8), darkMat);
+        // Steerable Handlebar Group (bar + grips + mirrors + headlight)
+        bikeHandlebarGroup = new THREE.Group();
+        bikeHandlebarGroup.position.set(0, 1.24, 0.66);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.86, 8), darkMat);
         bar.rotation.z = Math.PI / 2;
-        bar.position.set(0, 1.32, 0.65);
-        g.add(bar);
+        bikeHandlebarGroup.add(bar);
+        // Side mirrors
+        [-0.36, 0.36].forEach(mx => {
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6), chromeMat);
+          stem.position.set(mx, 0.09, 0.02);
+          bikeHandlebarGroup.add(stem);
+          const mir = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.03), darkMat);
+          mir.position.set(mx * 1.08, 0.18, 0.02);
+          bikeHandlebarGroup.add(mir);
+        });
+        g.add(bikeHandlebarGroup);
 
-        // Seat
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.95), darkMat);
-        seat.position.set(0, 0.95, -0.25);
+        // Long scooter seat
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 1.05), darkMat);
+        seat.position.set(0, 0.90, -0.32);
         g.add(seat);
 
-        // Driver (Xanh SM uniform + helmet)
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.38), xanhMat);
-        torso.position.set(0, 1.4, -0.15);
-        g.add(torso);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), xanhMat);
-        head.position.set(0, 1.94, -0.12);
-        g.add(head);
-        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.12), glassMat);
-        visor.position.set(0, 1.94, 0.08);
-        g.add(visor);
+        // Realistic Proportioned 3D Xanh SM Bike Driver
+        driverHuman = buildHumanModel({ pose: 'bikeDriver', isDriver: true, helmet: true });
+        driverHuman.position.set(0, 0.98, -0.02);
+        g.add(driverHuman);
+
+        // On-board Passenger Slot (behind driver on pillion seat)
+        onBoardPassenger = buildHumanModel({
+          pose: 'bikePassenger',
+          isDriver: false,
+          helmet: true,
+          preset: currentPassengerPreset || OUTFIT_PRESETS[0]
+        });
+        onBoardPassenger.position.set(0, 1.02, -0.58);
+        onBoardPassenger.visible = !!(activeTrip && activeTrip.phase === 'dropoff');
+        g.add(onBoardPassenger);
 
         // Wheels
-        const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 12);
+        const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 14);
         wGeo.rotateZ(Math.PI / 2);
-        const wf = new THREE.Mesh(wGeo, wheelMat); wf.position.set(0, 0.32, 0.7); g.add(wf);
-        const wr = new THREE.Mesh(wGeo, wheelMat); wr.position.set(0, 0.32, -0.7); g.add(wr);
+        const wf = new THREE.Mesh(wGeo, wheelMat); wf.position.set(0, 0.32, 0.72); g.add(wf);
+        const wr = new THREE.Mesh(wGeo, wheelMat); wr.position.set(0, 0.32, -0.72); g.add(wr);
 
-        // Headlight & Taillight & Plate
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), headMat);
-        hl.position.set(0, 1.05, 0.9); g.add(hl);
+        // Headlight, Taillight & Yellow License Plate
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.08), headMat);
+        hl.position.set(0, 1.02, 0.89); g.add(hl);
         const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), brakeLightMat);
-        tl.position.set(0, 0.82, -0.94); g.add(tl);
+        tl.position.set(0, 0.78, -0.95); g.add(tl);
         const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), plateMat);
-        pl.position.set(0, 0.56, -0.94); pl.rotation.y = Math.PI; g.add(pl);
+        pl.position.set(0, 0.54, -0.95); pl.rotation.y = Math.PI; g.add(pl);
       } else {
-        // Car (VF 5 Taxi or VF 8 Luxury)
+        // Car (VF 5 Taxi or VF 8 Luxury) with Semi-Transparent Glass & Visible 3D Driver/Passenger
         const isLux = vehId === 'luxury';
         const W = isLux ? 2.15 : 1.9;
         const L = isLux ? 4.65 : 4.05;
@@ -1437,18 +1776,59 @@
         chassis.position.set(0, 0.65, 0);
         g.add(chassis);
 
-        const cabin = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.68, L * 0.56), bodyMat);
-        cabin.position.set(0, 1.32, -0.18);
-        g.add(cabin);
+        // Roof & 4 Cabin Pillars so interior is clearly visible
+        const cabW = W * 0.86, cabL = L * 0.56;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.09, cabL), bodyMat);
+        roof.position.set(0, 1.66, -0.18);
+        g.add(roof);
+        [[-cabW/2 + 0.05, cabL/2 - 0.05], [cabW/2 - 0.05, cabL/2 - 0.05],
+         [-cabW/2 + 0.05, -cabL/2 + 0.05], [cabW/2 - 0.05, -cabL/2 + 0.05]].forEach(([px, pz]) => {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.66, 0.09), bodyMat);
+          pil.position.set(px, 1.32, -0.18 + pz);
+          g.add(pil);
+        });
 
-        // Windshield & Rear window
-        const wfGlass = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 0.58), glassMat);
-        wfGlass.position.set(0, 1.32, -0.18 + L * 0.28 + 0.01);
+        // Semi-transparent glass windows (front, rear, left, right)
+        const wfGlass = new THREE.Mesh(new THREE.PlaneGeometry(cabW - 0.1, 0.60), glassMat);
+        wfGlass.position.set(0, 1.32, -0.18 + cabL/2);
         g.add(wfGlass);
-        const wrGlass = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 0.55), glassMat);
-        wrGlass.position.set(0, 1.32, -0.18 - L * 0.28 - 0.01);
+        const wrGlass = new THREE.Mesh(new THREE.PlaneGeometry(cabW - 0.1, 0.58), glassMat);
+        wrGlass.position.set(0, 1.32, -0.18 - cabL/2);
         wrGlass.rotation.y = Math.PI;
         g.add(wrGlass);
+        const sideGlassL = new THREE.Mesh(new THREE.PlaneGeometry(cabL - 0.14, 0.58), glassMat);
+        sideGlassL.position.set(cabW/2, 1.32, -0.18); sideGlassL.rotation.y = Math.PI / 2;
+        g.add(sideGlassL);
+        const sideGlassR = sideGlassL.clone();
+        sideGlassR.position.x = -cabW/2; sideGlassR.rotation.y = -Math.PI / 2;
+        g.add(sideGlassR);
+
+        // Interior dashboard + steering wheel
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.14, 0.28, 0.42), cabinInnerMat);
+        dash.position.set(0, 1.06, -0.18 + cabL/2 - 0.22);
+        g.add(dash);
+        const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 14), darkMat);
+        steerWheel.position.set(0.36, 1.18, 0.34);
+        steerWheel.rotation.x = 0.35;
+        g.add(steerWheel);
+
+        // Realistic 3D Driver sitting in left front seat (Vietnam left-hand drive)
+        driverHuman = buildHumanModel({ pose: 'carDriver', isDriver: true, helmet: false });
+        driverHuman.scale.setScalar(0.86);
+        driverHuman.position.set(0.36, 0.90, -0.04);
+        g.add(driverHuman);
+
+        // On-board Passenger in rear right seat
+        onBoardPassenger = buildHumanModel({
+          pose: 'carPassenger',
+          isDriver: false,
+          helmet: false,
+          preset: currentPassengerPreset || OUTFIT_PRESETS[0]
+        });
+        onBoardPassenger.scale.setScalar(0.86);
+        onBoardPassenger.position.set(-0.34, 0.90, -0.82);
+        onBoardPassenger.visible = !!(activeTrip && activeTrip.phase === 'dropoff');
+        g.add(onBoardPassenger);
 
         // Side decals "XANH SM"
         const dL = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), decalMat);
@@ -1456,21 +1836,20 @@
         const dR = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), decalMat);
         dR.position.set(-W / 2 - 0.01, 0.72, 0); dR.rotation.y = -Math.PI / 2; g.add(dR);
 
-        // Taxi Roof Light (for Taxi)
+        // Taxi Roof Light or Luxury Chrome Trim
         if (!isLux) {
           const roofTex = makeTextTexture('XANH SM', '#ffffff', '#00897B', 128, 48, 24);
           const roofSign = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.28), new THREE.MeshBasicMaterial({ map: roofTex }));
-          roofSign.position.set(0, 1.76, -0.05);
+          roofSign.position.set(0, 1.80, -0.05);
           g.add(roofSign);
         } else {
-          // Luxury chrome trim
           const trim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.08, L * 0.92), chromeMat);
           trim.position.set(0, 0.35, 0);
           g.add(trim);
         }
 
         // Wheels (4)
-        const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12);
+        const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 14);
         wGeo.rotateZ(Math.PI / 2);
         [[-W/2, L*0.32], [W/2, L*0.32], [-W/2, -L*0.32], [W/2, -L*0.32]].forEach(([wx, wz]) => {
           const wh = new THREE.Mesh(wGeo, wheelMat);
@@ -1478,30 +1857,27 @@
           g.add(wh);
         });
 
-        // Headlights
+        // Headlights, Brake lights, Turn signals & Yellow License Plates
         const hl1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), headMat);
         hl1.position.set(-W*0.32, 0.74, L/2 + 0.01); g.add(hl1);
         const hl2 = hl1.clone(); hl2.position.x = W*0.32; g.add(hl2);
 
-        // Brake lights
         const bl1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), brakeLightMat);
         bl1.position.set(-W*0.32, 0.76, -L/2 - 0.01); g.add(bl1);
         const bl2 = bl1.clone(); bl2.position.x = W*0.32; g.add(bl2);
 
-        // Turn signals
         const tL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.09), blinkLMat);
         tL.position.set(W*0.44, 0.76, -L/2 - 0.01); g.add(tL);
         const tR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.09), blinkRMat);
         tR.position.set(-W*0.44, 0.76, -L/2 - 0.01); g.add(tR);
 
-        // Yellow Vietnamese License Plate (front & back)
         const plB = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.24), plateMat);
         plB.position.set(0, 0.48, -L/2 - 0.02); plB.rotation.y = Math.PI; g.add(plB);
         const plF = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.24), plateMat);
         plF.position.set(0, 0.48, L/2 + 0.02); g.add(plF);
       }
 
-      // Headlight beam cones (visible at night/when lights on)
+      // Headlight beam cone
       const beamGeo = new THREE.ConeGeometry(3.2, 16, 12, 1, true);
       beamGeo.rotateX(-Math.PI / 2);
       const beamMat = new THREE.MeshBasicMaterial({
@@ -1800,6 +2176,67 @@
       }
     }
 
+    /* ==================== 7B. AMBIENT 3D WALKING PEDESTRIANS ==================== */
+    function spawnPedestrians() {
+      const sidewalks = [
+        { axis: 'z', fixed: -60 + 10.5, min: -110, max: 110 },
+        { axis: 'z', fixed: 0 - 10.5,   min: -110, max: 110 },
+        { axis: 'z', fixed: 60 + 10.5,  min: -110, max: 110 },
+        { axis: 'x', fixed: -60 - 10.5, min: -110, max: 110 },
+        { axis: 'x', fixed: 0 + 10.5,   min: -110, max: 110 },
+        { axis: 'x', fixed: 60 - 10.5,  min: -110, max: 110 }
+      ];
+      for (let i = 0; i < 10; i++) {
+        const sw = sidewalks[i % sidewalks.length];
+        const preset = OUTFIT_PRESETS[i % OUTFIT_PRESETS.length];
+        const mesh = buildHumanModel({ pose: 'standing', isDriver: false, helmet: false, preset });
+        const dir = i % 2 === 0 ? 1 : -1;
+        const pos = sw.min + Math.random() * (sw.max - sw.min);
+        if (sw.axis === 'z') {
+          mesh.position.set(sw.fixed, 0.25, pos);
+          mesh.rotation.y = dir > 0 ? 0 : Math.PI;
+        } else {
+          mesh.position.set(pos, 0.25, sw.fixed);
+          mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+        scene.add(mesh);
+        pedestrians.push({
+          mesh,
+          axis: sw.axis,
+          min: sw.min,
+          max: sw.max,
+          dir,
+          speed: 1.55 + Math.random() * 0.65,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function updatePedestrians(dt) {
+      for (let i = 0; i < pedestrians.length; i++) {
+        const p = pedestrians[i];
+        p.phase += dt * p.speed * 4.2;
+        if (p.axis === 'z') {
+          p.mesh.position.z += p.dir * p.speed * dt;
+          if (p.mesh.position.z > p.max) { p.dir = -1; p.mesh.rotation.y = Math.PI; }
+          if (p.mesh.position.z < p.min) { p.dir = 1; p.mesh.rotation.y = 0; }
+        } else {
+          p.mesh.position.x += p.dir * p.speed * dt;
+          if (p.mesh.position.x > p.max) { p.dir = -1; p.mesh.rotation.y = -Math.PI / 2; }
+          if (p.mesh.position.x < p.min) { p.dir = 1; p.mesh.rotation.y = Math.PI / 2; }
+        }
+        // Smooth walking arm & leg swing
+        const u = p.mesh.userData;
+        const sw = Math.sin(p.phase) * 0.55;
+        u.leftLeg.pivot.rotation.x = sw;
+        u.rightLeg.pivot.rotation.x = -sw;
+        u.leftLeg.knee.rotation.x = Math.max(0, -sw * 0.7);
+        u.rightLeg.knee.rotation.x = Math.max(0, sw * 0.7);
+        u.leftArm.pivot.rotation.x = -sw * 0.65;
+        u.rightArm.pivot.rotation.x = sw * 0.65;
+      }
+    }
+
     /* ==================== 8. RIDE OFFER & TRIP SYSTEM ==================== */
     function generateOffer() {
       const idx1 = Math.floor(Math.random() * LANDMARKS.length);
@@ -1830,6 +2267,20 @@
       offerCooldown = 4.5 + Math.random() * 4;
     }
 
+    function spawnWaitingPassenger(x, z) {
+      if (waitingPassenger) { scene.remove(waitingPassenger); waitingPassenger = null; }
+      currentPassengerPreset = OUTFIT_PRESETS[Math.floor(Math.random() * OUTFIT_PRESETS.length)];
+      waitingPassenger = buildHumanModel({
+        pose: 'standing',
+        isDriver: false,
+        helmet: false,
+        preset: currentPassengerPreset
+      });
+      // Stand right next to pickup beacon
+      waitingPassenger.position.set(x + 2.6, 0.05, z + 2.6);
+      scene.add(waitingPassenger);
+    }
+
     function acceptOffer() {
       if (!activeOffer) return;
       activeTrip = {
@@ -1843,9 +2294,10 @@
       pickupBeacon.position.set(activeTrip.pick.x, 4, activeTrip.pick.z);
       pickupBeacon.visible = true;
       dropoffBeacon.visible = false;
+      spawnWaitingPassenger(activeTrip.pick.x, activeTrip.pick.z);
       navArrow3D.visible = true;
       document.getElementById('gpsBanner').classList.add('show');
-      showToast('Đã nhận cuốc! Hãy đến đón khách tại ' + activeTrip.pick.name);
+      showToast('Đã nhận cuốc! Khách đang đứng vẫy tay tại ' + activeTrip.pick.name);
     }
 
     function handleTripAction() {
@@ -1853,24 +2305,42 @@
       if (activeTrip.phase === 'pickup') {
         activeTrip.phase = 'dropoff';
         pickupBeacon.visible = false;
+        if (waitingPassenger) { scene.remove(waitingPassenger); waitingPassenger = null; }
+        // Rebuild vehicle passenger mesh with matching outfit & show on board
+        swapPlayerVehicle();
+        if (onBoardPassenger) onBoardPassenger.visible = true;
         dropoffBeacon.position.set(activeTrip.drop.x, 4, activeTrip.drop.z);
         dropoffBeacon.visible = true;
         document.getElementById('tripActionWrap').classList.remove('show');
         sound.playOfferChime();
-        showToast('Đã đón khách! Đưa khách tới ' + activeTrip.drop.name);
+        showToast('Khách đã lên xe! Đưa khách tới ' + activeTrip.drop.name);
       } else {
         const fare = activeTrip.fare;
+        const dropLoc = activeTrip.drop;
         state.money += fare;
         state.trips += 1;
         state.rating = Math.min(5.0, +(state.rating + 0.03).toFixed(2));
         activeTrip = null;
+        if (onBoardPassenger) onBoardPassenger.visible = false;
+        // Passenger gets off and waves goodbye for 5 seconds
+        if (dropoffPassenger) scene.remove(dropoffPassenger);
+        dropoffPassenger = buildHumanModel({
+          pose: 'standing',
+          isDriver: false,
+          helmet: false,
+          preset: currentPassengerPreset || OUTFIT_PRESETS[0]
+        });
+        dropoffPassenger.position.set(dropLoc.x + 2.6, 0.05, dropLoc.z + 2.6);
+        scene.add(dropoffPassenger);
+        dropoffByeTimer = 5.5;
+
         dropoffBeacon.visible = false;
         navArrow3D.visible = false;
         document.getElementById('gpsBanner').classList.remove('show');
         document.getElementById('tripActionWrap').classList.remove('show');
         offerCooldown = 4;
         sound.playCashChime();
-        showToast('🎉 Hoàn thành cuốc! +' + fmtVND(fare));
+        showToast('🎉 Hoàn thành cuốc! Khách cảm ơn +' + fmtVND(fare));
         saveGame();
         updateHudText();
       }
@@ -2375,8 +2845,42 @@
         }
       }
 
-      // Update Traffic
+      // Animate Driver Steering & Head Turn
+      if (bikeHandlebarGroup) {
+        bikeHandlebarGroup.rotation.y = -steerInput * 0.35;
+      }
+      if (driverHuman && driverHuman.userData.headGroup) {
+        driverHuman.userData.headGroup.rotation.y = -steerInput * 0.28;
+      }
+
+      // Animate Waiting Passenger (faces player & waves right arm smoothly)
+      if (waitingPassenger) {
+        const dxp = phys.x - waitingPassenger.position.x;
+        const dzp = phys.z - waitingPassenger.position.z;
+        waitingPassenger.rotation.y = Math.atan2(dxp, dzp);
+        const wu = waitingPassenger.userData;
+        wu.rightArm.pivot.rotation.z = 2.65 + Math.sin(simTime * 7.5) * 0.32;
+        wu.rightArm.elbow.rotation.z = 0.25 + Math.cos(simTime * 7.5) * 0.22;
+        wu.torsoGroup.position.y = 1.0 + Math.sin(simTime * 3.5) * 0.015;
+      }
+
+      // Animate Dropoff Passenger waving goodbye briefly
+      if (dropoffPassenger) {
+        dropoffByeTimer -= dt;
+        const dxd = phys.x - dropoffPassenger.position.x;
+        const dzd = phys.z - dropoffPassenger.position.z;
+        dropoffPassenger.rotation.y = Math.atan2(dxd, dzd);
+        const du = dropoffPassenger.userData;
+        du.rightArm.pivot.rotation.z = 2.5 + Math.sin(simTime * 8) * 0.3;
+        if (dropoffByeTimer <= 0) {
+          scene.remove(dropoffPassenger);
+          dropoffPassenger = null;
+        }
+      }
+
+      // Update Traffic & Sidewalk Pedestrians
       updateTraffic(dt);
+      updatePedestrians(dt);
 
       // Camera Follow
       if (camMode === 0) {
@@ -2432,6 +2936,7 @@
 
       buildCity();
       spawnTraffic();
+      spawnPedestrians();
 
       // Player group & floating 3D arrow
       playerGroup = new THREE.Group();
